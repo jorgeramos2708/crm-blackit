@@ -2,7 +2,7 @@
 
 | ID | Severidad | Riesgo | Mitigación / propietario | Estado |
 |---|---|---|---|---|
-| R-01 | Alta | La visibilidad actual no es obligatoria ni uniforme en listados, detalle, exports, reportes y workers; registros sin propietario pueden ser fail-open. | T004/T005: política central, pruebas cross-branch y cierre de legado sin owner. | Abierto |
+| R-01 | Alta | La visibilidad actual no es obligatoria ni uniforme en listados, detalle, exports, reportes y workers; registros sin propietario pueden ser fail-open. | T005A cierra oportunidades y legado de contactos/companies con flag OFF; T005B debe cerrar tareas, cotizaciones, imports, downloads, listas/mailing, comentarios, reportes y workers antes de producción. | Parcialmente mitigado en T005A |
 | R-02 | Media | `vite build` en Windows falla con `Access is denied` al eliminar temporales de esbuild; Docker compila correctamente. | Raphael: usar Docker para builds de validación y documentar workaround; no bloquea el servidor de pruebas. | Abierto |
 | R-03 | Alta | Dependencias reportan 26 vulnerabilidades en API (8 altas) y 56 en web (4 altas, 4 críticas). | Raphael + Donatello: inventario separado de `npm audit`, actualizar por compatibilidad sin `audit fix --force` indiscriminado. | Abierto |
 | R-04 | Alta | `migrate.ts` no tiene historial transaccional/advisory lock; despliegues mixtos pueden producir estados parciales. | T003: migraciones versionadas, lock, transacciones e idempotencia. | Cerrado en T003 |

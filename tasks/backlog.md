@@ -2,17 +2,12 @@
 
 ## In Progress
 
-### T005 — Alcance central en todos los canales
+### T005B — Alcance central en canales secundarios
 - **Owner:** Splinter + Donatello
-- **Aceptación:** list/detail/mutations/bulk/CSV/downloads/reportes/workers aplican la misma política; pruebas cross-branch/cross-tenant.
-- **Dependencias:** T004. **Estimación:** L.
+- **Aceptación:** tareas, cotizaciones, imports, downloads, listas/mailing, comentarios, reportes y workers reutilizan la política T005A; paridad de IDs/importes y pruebas cross-branch/cross-tenant en cada canal.
+- **Dependencias:** T005A. **Estimación:** L.
 
 ## Ready
-
-### T005 — Alcance central en todos los canales
-- **Owner:** Splinter + Donatello
-- **Aceptación:** list/detail/mutations/bulk/CSV/downloads/reportes/workers aplican la misma política; pruebas cross-branch/cross-tenant.
-- **Dependencias:** T004. **Estimación:** L.
 
 ### T006 — Usuarios y árbol en Settings
 - **Owner:** Leonardo
@@ -88,4 +83,10 @@ _Vacío._
 - **Owner:** Donatello + Splinter
 - **Aceptación:** cinco roles, `managerId`, CTE recursiva, ciclos/tenant/profundidad/último SuperAdmin cubiertos.
 - **Dependencias:** T003. **Estimación:** L.
-- **Evidencia:** `tasks/evidence/T004.md`; 84/84 pruebas, migración local idempotente y golden selectivo. Reinicio local pendiente de aprobación.
+- **Evidencia:** `tasks/evidence/T004.md`; 84/84 pruebas, migración local idempotente, reinicio realizado y SuperAdmin BlackIT configurado.
+
+### T005A — Política central y recursos core
+- **Owner:** Splinter + Donatello
+- **Aceptación:** servicio central con flag OFF por defecto; oportunidades list/detail/create/update/delete/export/bulk/timeline y legado de contactos/companies con pruebas cross-branch/cross-tenant y compatibilidad OFF.
+- **Dependencias:** T004. **Estimación:** L.
+- **Evidencia:** `tasks/evidence/T005A.md`; 113/113 suite completa, 28/28 pruebas de alcance, cobertura scope.ts 100%, HTTP 9/9.

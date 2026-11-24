@@ -88,7 +88,7 @@ describe("security-regression", () => {
       "PUT",
       "/api/ajustes/field-permissions",
       {
-        role: "user",
+        role: "ventas",
         entity: "users",
         field: "role",
         canRead: true,
@@ -121,7 +121,7 @@ describe("security-regression", () => {
       "PUT",
       "/api/ajustes/field-permissions",
       {
-        role: "user",
+        role: "ventas",
         entity: "contactos",
         field: "email",
         canRead: true,
@@ -139,7 +139,7 @@ describe("security-regression", () => {
     expect(denied.data?.code).toBe("FIELD_WRITE_FORBIDDEN");
     await api(
       "DELETE",
-      "/api/ajustes/field-permissions?role=user&entity=contactos&field=email",
+      "/api/ajustes/field-permissions?role=ventas&entity=contactos&field=email",
       undefined,
       AC!,
     );
@@ -155,7 +155,7 @@ describe("security-regression", () => {
       "PUT",
       "/api/ajustes/field-permissions",
       {
-        role: "user",
+        role: "ventas",
         entity: "contactos",
         field: "email",
         canRead: false,
@@ -177,7 +177,7 @@ describe("security-regression", () => {
     expect(mine).not.toHaveProperty("email");
     await api(
       "DELETE",
-      "/api/ajustes/field-permissions?role=user&entity=contactos&field=email",
+      "/api/ajustes/field-permissions?role=ventas&entity=contactos&field=email",
       undefined,
       AC!,
     );
@@ -268,7 +268,7 @@ describe("security-regression", () => {
       const demote = await api(
         "PUT",
         `/api/users/${me.data.id}`,
-        { role: "user" },
+        { role: "ventas" },
         AC!,
       );
       expect(demote.status).toBe(400);
