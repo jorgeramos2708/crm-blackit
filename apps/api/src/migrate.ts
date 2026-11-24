@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import pg from "pg";
+import pg, { type PoolClient } from "pg";
 
 const pool = new pg.Pool({
   connectionString:
@@ -2775,10 +2775,123 @@ function splitStatements(sql: string): string[] {
   return out;
 }
 
-const MIGRATION_VERSION = "001";
-const MIGRATION_NAME = "bootstrap";
+const ROLES_HIERARCHY = `
+ALTER TABLE public.users ADD COLUMN IF NOT EXISTS manager_id uuid;
+
+DO $$
+BEGIN
+  IF NOT EXISTS (
+    SELECT 1 FROM pg_constraint WHERE conname = 'users_manager_id_fkey'
+  ) THEN
+    ALTER TABLE public.users
+      ADD CONSTRAINT users_manager_id_fkey
+      FOREIGN KEY (manager_id) REFERENCES public.users(id) ON DELETE RESTRICT;
+  END IF;
+END;
+$$;
+
+CREATE INDEX IF NOT EXISTS users_manager_id_idx
+  ON public.users USING btree (manager_id);
+
+ALTER TABLE public.users ALTER COLUMN role SET DEFAULT 'ventas';
+
+UPDATE public.users SET role = 'ventas' WHERE role = 'user';
+UPDATE public.users SET role = 'gerencial' WHERE role = 'manager';
+
+CREATE TABLE IF NOT EXISTS public.role_migration_audit (
+  user_id uuid NOT NULL,
+  email character varying(255) NOT NULL,
+  tenant_id uuid,
+  previous_role text NOT NULL,
+  migration_version text NOT NULL,
+  audited_at timestamp with time zone NOT NULL DEFAULT now(),
+  PRIMARY KEY (user_id, migration_version)
+);
+
+INSERT INTO public.role_migration_audit(
+  user_id, email, tenant_id, previous_role, migration_version
+)
+SELECT id, email, tenant_id, role, '002'
+FROM public.users
+WHERE role NOT IN ('superadmin', 'admin', 'gerencial', 'ventas', 'admon')
+ON CONFLICT DO NOTHING;
+
+DO $$
+BEGIN
+  IF NOT EXISTS (
+    SELECT 1 FROM pg_constraint WHERE conname = 'users_role_catalog_check'
+  ) THEN
+    ALTER TABLE public.users
+      ADD CONSTRAINT users_role_catalog_check
+      CHECK (role IN ('superadmin', 'admin', 'gerencial', 'ventas', 'admon'))
+      NOT VALID;
+  END IF;
+END;
+$$;
+`;
+
+async function promoteExplicitSuperadmin(client: PoolClient): Promise<void> {
+  const counts = await client.query(
+    `SELECT
+       count(*)::int AS users,
+       count(*) FILTER (WHERE role = 'superadmin')::int AS superadmins
+     FROM public.users`,
+  );
+  if (counts.rows[0].users === 0 || counts.rows[0].superadmins > 0) return;
+
+  const email = process.env.SUPERADMIN_EMAIL?.trim().toLowerCase();
+  if (!email) {
+    throw new Error(
+      "SUPERADMIN_EMAIL es obligatorio para promover un admin en una base existente sin superadmin",
+    );
+  }
+  const promoted = await client.query(
+    `UPDATE public.users
+     SET role = 'superadmin', updated_at = now()
+     WHERE id IN (
+       SELECT id FROM public.users
+       WHERE lower(email) = $1 AND role = 'admin' AND activo = true
+     )
+     RETURNING id`,
+    [email],
+  );
+  if (promoted.rowCount !== 1) {
+    throw new Error(
+      "SUPERADMIN_EMAIL debe identificar exactamente un admin activo existente",
+    );
+  }
+}
+
+interface Migration {
+  version: string;
+  name: string;
+  sql: string;
+  tolerateDuplicates?: boolean;
+  apply?: (client: PoolClient) => Promise<void>;
+}
+
+const MIGRATIONS: Migration[] = [
+  {
+    version: "001",
+    name: "bootstrap",
+    sql: BOOTSTRAP,
+    tolerateDuplicates: true,
+  },
+  {
+    version: "002",
+    name: "roles_hierarchy",
+    sql: ROLES_HIERARCHY,
+    apply: promoteExplicitSuperadmin,
+  },
+];
 const MIGRATION_LOCK_KEY = 1937077377;
-const BOOTSTRAP_CHECKSUM = createHash("sha256").update(BOOTSTRAP).digest("hex");
+
+function checksum(migration: Migration): string {
+  const source = migration.apply
+    ? `${migration.sql}\n${migration.apply.toString()}`
+    : migration.sql;
+  return createHash("sha256").update(source).digest("hex");
+}
 
 async function migrate() {
   const client = await pool.connect();
@@ -2788,65 +2901,71 @@ async function migrate() {
     await client.query("SELECT pg_advisory_lock($1)", [MIGRATION_LOCK_KEY]);
     locked = true;
 
-    // El bootstrap no contiene CREATE INDEX CONCURRENTLY ni otro DDL no transaccional.
-    await client.query("BEGIN");
-    transactionOpen = true;
+    for (const migration of MIGRATIONS) {
+      const migrationChecksum = checksum(migration);
+      const label = `${migration.version}_${migration.name}`;
+      // Ninguna migración contiene DDL no transaccional.
+      await client.query("BEGIN");
+      transactionOpen = true;
+      await client.query(`
+        CREATE TABLE IF NOT EXISTS public.schema_migrations (
+          version text PRIMARY KEY,
+          name text NOT NULL,
+          checksum text NOT NULL,
+          applied_at timestamp with time zone NOT NULL DEFAULT now()
+        )
+      `);
 
-    await client.query(`
-      CREATE TABLE IF NOT EXISTS public.schema_migrations (
-        version text PRIMARY KEY,
-        name text NOT NULL,
-        checksum text NOT NULL,
-        applied_at timestamp with time zone NOT NULL DEFAULT now()
-      )
-    `);
-
-    const registered = await client.query(
-      "SELECT checksum FROM public.schema_migrations WHERE version = $1",
-      [MIGRATION_VERSION],
-    );
-    if (registered.rowCount === 1) {
-      if (registered.rows[0].checksum !== BOOTSTRAP_CHECKSUM) {
-        throw new Error(
-          `El checksum de ${MIGRATION_VERSION}_${MIGRATION_NAME} no coincide con el registrado`,
-        );
+      const registered = await client.query(
+        "SELECT checksum FROM public.schema_migrations WHERE version = $1",
+        [migration.version],
+      );
+      if (registered.rowCount === 1) {
+        if (registered.rows[0].checksum !== migrationChecksum) {
+          throw new Error(
+            `El checksum de ${label} no coincide con el registrado`,
+          );
+        }
+        await client.query("COMMIT");
+        transactionOpen = false;
+        console.log(`Migrate OK: sin cambios; ${label} ya registrada`);
+        continue;
       }
+
+      const statements = splitStatements(migration.sql);
+      let applied = 0;
+      let skipped = 0;
+      for (const stmt of statements) {
+        await client.query("SAVEPOINT migration_statement");
+        try {
+          await client.query(stmt);
+          applied++;
+        } catch (err: any) {
+          if (
+            migration.tolerateDuplicates &&
+            err?.code &&
+            DUPLICATE_CODES.has(err.code)
+          ) {
+            await client.query("ROLLBACK TO SAVEPOINT migration_statement");
+            skipped++;
+          } else {
+            throw err;
+          }
+        }
+        await client.query("RELEASE SAVEPOINT migration_statement");
+      }
+      if (migration.apply) await migration.apply(client);
+      await client.query(
+        `INSERT INTO public.schema_migrations (version, name, checksum)
+         VALUES ($1, $2, $3)`,
+        [migration.version, migration.name, migrationChecksum],
+      );
       await client.query("COMMIT");
       transactionOpen = false;
       console.log(
-        `Migrate OK: sin cambios; ${MIGRATION_VERSION}_${MIGRATION_NAME} ya registrada`,
+        `Migrate OK: ${label} registrada; ${applied} aplicadas, ${skipped} ya existían`,
       );
-      return;
     }
-
-    const statements = splitStatements(BOOTSTRAP);
-    let applied = 0;
-    let skipped = 0;
-    for (const stmt of statements) {
-      await client.query("SAVEPOINT bootstrap_statement");
-      try {
-        await client.query(stmt);
-        applied++;
-      } catch (err: any) {
-        if (err?.code && DUPLICATE_CODES.has(err.code)) {
-          await client.query("ROLLBACK TO SAVEPOINT bootstrap_statement");
-          skipped++;
-        } else {
-          throw err;
-        }
-      }
-      await client.query("RELEASE SAVEPOINT bootstrap_statement");
-    }
-    await client.query(
-      `INSERT INTO public.schema_migrations (version, name, checksum)
-       VALUES ($1, $2, $3)`,
-      [MIGRATION_VERSION, MIGRATION_NAME, BOOTSTRAP_CHECKSUM],
-    );
-    await client.query("COMMIT");
-    transactionOpen = false;
-    console.log(
-      `Migrate OK: ${MIGRATION_VERSION}_${MIGRATION_NAME} registrada; ${applied} aplicadas, ${skipped} ya existían`,
-    );
   } catch (err) {
     if (transactionOpen) {
       await client.query("ROLLBACK");

@@ -214,6 +214,7 @@
         "role",
         "activo",
         "tokenVersion",
+        "managerId",
         "tenantId",
         "ssoProvider",
         "ssoSubject",
@@ -690,6 +691,17 @@
     "permisos": {
       "exportName": "permisos",
       "columns": ["userId", "modulo", "r", "w", "x"]
+    },
+    "role_migration_audit": {
+      "exportName": "roleMigrationAudit",
+      "columns": [
+        "userId",
+        "email",
+        "tenantId",
+        "previousRole",
+        "migrationVersion",
+        "auditedAt"
+      ]
     },
     "ajustes": {
       "exportName": "ajustes",

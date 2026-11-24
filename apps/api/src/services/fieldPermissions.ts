@@ -2,6 +2,7 @@ import { db } from "../db/index.js";
 import { fieldPermissions } from "../db/schema.js";
 import { eq, and, sql } from "drizzle-orm";
 import { redis } from "./redis.js";
+import { isAdminRole } from "./roles.js";
 
 export interface FieldPermissionRule {
   entity: string;
@@ -25,7 +26,7 @@ export class FieldPermissionService {
     role: string,
   ): Promise<FieldPermissionsMap> {
     // Admin: acceso total (mapa vacío = los filtros dejan pasar todo).
-    if (role === "admin") return {};
+    if (isAdminRole(role)) return {};
     const cacheKey = `${CACHE_PREFIX}${tenantId}:${role}`;
     try {
       const cached = await redis.get(cacheKey);
@@ -50,6 +51,8 @@ export class FieldPermissionService {
     const map: FieldPermissionsMap = JSON.parse(
       JSON.stringify(await this.getDefaultPermissions()),
     );
+    // La ruta de usuarios vuelve a validar el valor: Gerencial solo puede ventas.
+    if (role === "gerencial") map.users.role.canWrite = true;
     for (const p of perms) {
       if (!map[p.entity]) map[p.entity] = {};
       map[p.entity][p.field] = {

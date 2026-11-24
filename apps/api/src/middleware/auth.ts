@@ -1,5 +1,6 @@
 import { FastifyRequest, FastifyReply } from "fastify";
 import { verifyToken } from "../services/auth.js";
+import { isAdminRole } from "../services/roles.js";
 
 declare module "fastify" {
   interface FastifyRequest {
@@ -160,7 +161,11 @@ export function requireRole(...roles: string[]) {
     await authMiddleware(request, reply);
     if (reply.sent) return;
     const userRole = request.user?.role;
-    if (!userRole || !roles.includes(userRole)) {
+    if (
+      !userRole ||
+      (!roles.includes(userRole) &&
+        !(isAdminRole(userRole) && roles.includes("admin")))
+    ) {
       return reply.code(403).send({ error: "Sin permisos", code: "FORBIDDEN" });
     }
   };

@@ -3,6 +3,7 @@ import { db } from "../db/index.js";
 import { users, tenants, auditLog } from "../db/schema.js";
 import { eq, and, ilike, or, count, sql, desc } from "drizzle-orm";
 import { createHash } from "node:crypto";
+import { normalizeExternalRole } from "./roles.js";
 
 export interface SCIMUser {
   schemas: string[];
@@ -139,7 +140,7 @@ function fromSCIMUser(scimUser: SCIMUser, tenantId: string): any {
     passwordHash: scimUser.id
       ? ""
       : "scim-generated-" + Math.random().toString(36).substring(7),
-    role: scimUser.groups?.[0]?.value || "user",
+    role: normalizeExternalRole(scimUser.groups?.[0]?.value),
     activo: scimUser.active,
     ssoProvider: "scim",
     ssoSubject: scimUser.externalId || scimUser.userName,

@@ -36,7 +36,7 @@ async function seed() {
       email: "admin@crm.local",
       passwordHash: hash,
       name: "Admin",
-      role: "admin",
+      role: "superadmin",
       activo: true,
       tenantId: tenantId ?? null,
     })

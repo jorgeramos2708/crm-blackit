@@ -13,6 +13,7 @@
 | R-09 | Media | Migrar etapas por nombre puede romper cierre, alertas, reportes y E2E. | T010: claves/outcomes estables, mapa old→new y pruebas de regresión. | Abierto |
 | R-10 | Media | La contraseña contiene caracteres especiales; interpolarla manualmente en shells o URLs puede romper conexiones. | Raphael: derivar URLs desde la configuración validada del contenedor; nunca imprimir secretos. | Mitigado en baseline |
 | R-11 | Baja | `apps/api` declara `npm run lint`, pero `eslint` no está instalado; la comprobación no puede ejecutarse. | Donatello: definir dependencia/configuración de lint en una tarea separada sin bloquear T003. | Abierto |
+| R-12 | Baja | La regeneración completa de contratos golden puede introducir drift ajeno a la tarea. | Raphael: revisar siempre el diff y aplicar cambios selectivos como en T004. | Abierto |
 
 ## Riesgos aceptados temporalmente
 

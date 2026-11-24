@@ -1,5 +1,6 @@
 import { FastifyInstance, FastifyRequest, FastifyReply } from "fastify";
-import { db } from "../db/index.js";
+import { db, pool } from "../db/index.js";
+import { drizzle } from "drizzle-orm/node-postgres";
 import { redis } from "../services/redis.js";
 import { env } from "../config.js";
 import {
@@ -91,6 +92,13 @@ import {
 } from "../services/customFields.js";
 import { MODULOS, getPermisosMap, tienePermiso } from "../services/permisos.js";
 import type { Accion } from "../services/permisos.js";
+import { canCreateRole, isRole } from "../services/roles.js";
+import {
+  assertActiveSuperadminRemains,
+  assertNoSubordinates,
+  HierarchyError,
+  validateManagerAssignment,
+} from "../services/hierarchy.js";
 import { storage, bucketName } from "../services/storage.js";
 import {
   GOOGLE_SCOPES,
@@ -198,7 +206,7 @@ function stripReadonly<T extends Record<string, any>>(
 // Ownership: mutations sobre recursos ajenos requieren admin.
 // Devuelve 403 con mensaje; 404 si no existe (sin oráculo).
 function esAdminReq(req: any): boolean {
-  return req?.user?.role === "admin";
+  return req?.user?.role === "admin" || req?.user?.role === "superadmin";
 }
 function duenoOk(duenoId: string | null | undefined, req: any): boolean {
   if (esAdminReq(req)) return true;
@@ -2312,6 +2320,7 @@ export async function registerAuthRoutes(app: FastifyInstance) {
           name: users.name,
           role: users.role,
           activo: users.activo,
+          managerId: users.managerId,
           createdAt: users.createdAt,
         })
         .from(users)
@@ -2346,69 +2355,217 @@ export async function registerAuthRoutes(app: FastifyInstance) {
 
     app.post(
       "/api/users",
-      { preHandler: requireRole("admin") },
+      { preHandler: requireRole("admin", "gerencial") },
       async (req, res) => {
-        const { email, password, name, role } = req.body as {
+        const {
+          email,
+          password,
+          name,
+          managerId = null,
+        } = req.body as {
           email: string;
           password: string;
           name: string;
           role?: string;
+          managerId?: string | null;
         };
-        if (!email || !password || !name)
+        const role = (req.body as { role?: string }).role || "ventas";
+        if (!email || !password || !name) {
           return res
             .code(400)
             .send({ error: "email, password y name requeridos" });
+        }
+        if (!isRole(role)) {
+          return res
+            .code(400)
+            .send({ error: "role inválido", code: "ROLE_INVALID" });
+        }
+        if (!canCreateRole(req.user!.role, role)) {
+          return res.code(403).send({
+            error: "No puedes crear ese perfil",
+            code: "ROLE_ASSIGNMENT_FORBIDDEN",
+          });
+        }
+        if (req.user!.role === "gerencial" && managerId !== req.user!.id) {
+          return res.code(403).send({
+            error: "Gerencial solo crea ventas bajo sí mismo",
+            code: "MANAGER_SCOPE_FORBIDDEN",
+          });
+        }
+
         const hash = await hashPassword(password);
+        const client = await pool.connect();
+        let transactionOpen = false;
         try {
-          const [user] = await db
+          await client.query("BEGIN");
+          transactionOpen = true;
+          const tenantId = req.tenantId || "";
+          await validateManagerAssignment(client, {
+            tenantId,
+            managerId,
+          });
+          const [user] = await drizzle(client)
             .insert(users)
-            .values({ email, passwordHash: hash, name, role: role || "user" })
+            .values({
+              email,
+              passwordHash: hash,
+              name,
+              role,
+              managerId,
+              tenantId: tenantId || null,
+            })
             .returning();
+          await client.query("COMMIT");
+          transactionOpen = false;
           const { passwordHash, ...safe } = user;
           return res.code(201).send(safe);
-        } catch {
-          return res.code(409).send({ error: "El email ya está registrado" });
+        } catch (err: any) {
+          if (transactionOpen) await client.query("ROLLBACK");
+          transactionOpen = false;
+          if (err?.code === "23505") {
+            return res.code(409).send({ error: "El email ya está registrado" });
+          }
+          if (err instanceof HierarchyError || err?.code === "22P02") {
+            return res.code(400).send({
+              error: err.message || "managerId inválido",
+              code: err.code || "MANAGER_INVALID",
+            });
+          }
+          throw err;
+        } finally {
+          client.release();
         }
       },
     );
 
     app.put(
       "/api/users/:id",
-      { preHandler: requireRole("admin") },
+      { preHandler: requireRole("admin", "gerencial") },
       async (req, res) => {
         const body = stripReadonly(req.body as Record<string, any>);
         delete body.email;
         delete body.passwordHash;
-        delete body.tokenVersion; // solo el servidor la incrementa
+        delete body.tokenVersion;
+        delete body.tenantId;
+        if (body.role !== undefined && !isRole(body.role)) {
+          return res
+            .code(400)
+            .send({ error: "role inválido", code: "ROLE_INVALID" });
+        }
         if (body.password) {
           body.passwordHash = await hashPassword(String(body.password));
           delete body.password;
-          // Revoca todas las sesiones existentes del usuario.
           body.tokenVersion = sql`"token_version" + 1`;
         }
-        if (body.role && !["admin", "user"].includes(body.role)) {
-          return res.code(400).send({ error: "role inválido" });
-        }
-        // No degradar al último administrador activo (lockout del sistema).
-        if (body.role && body.role !== "admin") {
-          const admins = await db
-            .select({ id: users.id })
+
+        const client = await pool.connect();
+        let transactionOpen = false;
+        try {
+          await client.query("BEGIN");
+          transactionOpen = true;
+          const txDb = drizzle(client);
+          const targetId = (req as any).params.id as string;
+          const [target] = await txDb
+            .select()
             .from(users)
-            .where(and(eq(users.role, "admin"), eq(users.activo, true)));
-          if (admins.length <= 1 && admins[0]?.id === (req as any).params.id) {
-            return res.code(400).send({
-              error: "No se puede degradar al último administrador activo",
+            .where(eq(users.id, targetId))
+            .limit(1)
+            .for("update");
+          if (!target) {
+            await client.query("ROLLBACK");
+            transactionOpen = false;
+            return res.code(404).send({ error: "No encontrado" });
+          }
+          const tenantId = req.tenantId || "";
+          if ((target.tenantId || "") !== tenantId) {
+            await client.query("ROLLBACK");
+            transactionOpen = false;
+            return res.code(404).send({ error: "No encontrado" });
+          }
+          if (req.user!.role === "admin" && target.role === "superadmin") {
+            await client.query("ROLLBACK");
+            transactionOpen = false;
+            return res.code(403).send({
+              error: "Admin no puede gestionar SuperAdmin",
+              code: "ROLE_ASSIGNMENT_FORBIDDEN",
             });
           }
+          if (
+            req.user!.role === "gerencial" &&
+            target.managerId !== req.user!.id
+          ) {
+            await client.query("ROLLBACK");
+            transactionOpen = false;
+            return res.code(403).send({
+              error: "Solo puedes gestionar subordinados directos",
+              code: "MANAGER_SCOPE_FORBIDDEN",
+            });
+          }
+          if (
+            body.role !== undefined &&
+            body.role !== target.role &&
+            !canCreateRole(req.user!.role, body.role)
+          ) {
+            await client.query("ROLLBACK");
+            transactionOpen = false;
+            return res.code(403).send({
+              error: "No puedes asignar ese perfil",
+              code: "ROLE_ASSIGNMENT_FORBIDDEN",
+            });
+          }
+          if (
+            req.user!.role === "gerencial" &&
+            body.managerId !== undefined &&
+            body.managerId !== req.user!.id
+          ) {
+            await client.query("ROLLBACK");
+            transactionOpen = false;
+            return res.code(403).send({
+              error: "Gerencial solo mantiene ventas bajo sí mismo",
+              code: "MANAGER_SCOPE_FORBIDDEN",
+            });
+          }
+
+          const managerChanged =
+            body.managerId !== undefined && body.managerId !== target.managerId;
+          if (managerChanged || body.activo === false) {
+            await assertNoSubordinates(client, target.id);
+          }
+          if (managerChanged) {
+            await validateManagerAssignment(client, {
+              userId: target.id,
+              tenantId,
+              managerId: body.managerId,
+            });
+          }
+          await assertActiveSuperadminRemains(client, {
+            userId: target.id,
+            nextRole: body.role,
+            nextActive: body.activo,
+          });
+
+          const [user] = await txDb
+            .update(users)
+            .set({ ...body, updatedAt: new Date() })
+            .where(eq(users.id, target.id))
+            .returning();
+          await client.query("COMMIT");
+          transactionOpen = false;
+          const { passwordHash, ...safe } = user;
+          return safe;
+        } catch (err: any) {
+          if (transactionOpen) await client.query("ROLLBACK");
+          transactionOpen = false;
+          if (err instanceof HierarchyError || err?.code === "22P02") {
+            return res.code(400).send({
+              error: err.message || "Entrada inválida",
+              code: err.code || "USER_INVALID",
+            });
+          }
+          throw err;
+        } finally {
+          client.release();
         }
-        const [u] = await db
-          .update(users)
-          .set({ ...body, updatedAt: new Date() })
-          .where(eq(users.id, (req as any).params.id))
-          .returning();
-        if (!u) return res.code(404).send({ error: "No encontrado" });
-        const { passwordHash, ...safe } = u;
-        return safe;
       },
     );
 
@@ -2416,33 +2573,60 @@ export async function registerAuthRoutes(app: FastifyInstance) {
       "/api/users/:id",
       { preHandler: requireRole("admin") },
       async (req, res) => {
-        if ((req as any).params.id === req.user!.id) {
+        const targetId = (req as any).params.id as string;
+        if (targetId === req.user!.id) {
           return res
             .code(400)
             .send({ error: "No puedes eliminar tu propio usuario" });
         }
-        // No eliminar al último administrador activo.
-        const [target] = await db
-          .select({ id: users.id, role: users.role, activo: users.activo })
-          .from(users)
-          .where(eq(users.id, (req as any).params.id))
-          .limit(1);
-        if (target && target.role === "admin" && target.activo) {
-          const admins = await db
-            .select({ id: users.id })
+        const client = await pool.connect();
+        let transactionOpen = false;
+        try {
+          await client.query("BEGIN");
+          transactionOpen = true;
+          const txDb = drizzle(client);
+          const [target] = await txDb
+            .select()
             .from(users)
-            .where(and(eq(users.role, "admin"), eq(users.activo, true)));
-          if (admins.length <= 1) {
-            return res.code(400).send({
-              error: "No se puede eliminar al último administrador activo",
+            .where(eq(users.id, targetId))
+            .limit(1)
+            .for("update");
+          if (!target || (target.tenantId || "") !== (req.tenantId || "")) {
+            await client.query("ROLLBACK");
+            transactionOpen = false;
+            return res.code(404).send({ error: "No encontrado" });
+          }
+          if (req.user!.role === "admin" && target.role === "superadmin") {
+            await client.query("ROLLBACK");
+            transactionOpen = false;
+            return res.code(403).send({
+              error: "Admin no puede gestionar SuperAdmin",
+              code: "ROLE_ASSIGNMENT_FORBIDDEN",
             });
           }
+          await assertActiveSuperadminRemains(client, {
+            userId: target.id,
+            deleting: true,
+          });
+          await assertNoSubordinates(client, target.id);
+          await txDb.delete(permisos).where(eq(permisos.userId, target.id));
+          await txDb.delete(users).where(eq(users.id, target.id));
+          await client.query("COMMIT");
+          transactionOpen = false;
+          return { ok: true };
+        } catch (err: any) {
+          if (transactionOpen) await client.query("ROLLBACK");
+          transactionOpen = false;
+          if (err instanceof HierarchyError || err?.code === "22P02") {
+            return res.code(400).send({
+              error: err.message || "Entrada inválida",
+              code: err.code || "USER_INVALID",
+            });
+          }
+          throw err;
+        } finally {
+          client.release();
         }
-        await db
-          .delete(permisos)
-          .where(eq(permisos.userId, (req as any).params.id));
-        await db.delete(users).where(eq(users.id, (req as any).params.id));
-        return { ok: true };
       },
     );
 

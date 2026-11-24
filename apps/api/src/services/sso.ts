@@ -7,6 +7,7 @@ import { eq, and, desc } from "drizzle-orm";
 import { createHash, randomBytes } from "node:crypto";
 import { hashPassword } from "./auth.js";
 import { logActivity } from "./automatizaciones.js";
+import { normalizeExternalRole } from "./roles.js";
 
 export interface SamlConfig {
   entryPoint: string;
@@ -259,9 +260,9 @@ function mapRole(provider: string, profile: SSOUserProfile): string {
     groups.includes("manager") ||
     groups.includes("Managers")
   ) {
-    return "manager";
+    return "gerencial";
   }
-  return "user";
+  return normalizeExternalRole("user");
 }
 
 export async function registerSamlRoutes(app: FastifyInstance): Promise<void> {

@@ -11,6 +11,7 @@ import {
   uniqueIndex,
   primaryKey,
   numeric,
+  type AnyPgColumn,
 } from "drizzle-orm/pg-core";
 import { relations } from "drizzle-orm";
 
@@ -55,11 +56,14 @@ export const users = pgTable(
     email: varchar("email", { length: 255 }).notNull().unique(),
     passwordHash: varchar("password_hash", { length: 255 }).notNull(),
     name: varchar("name", { length: 100 }).notNull(),
-    role: varchar("role", { length: 20 }).notNull().default("user"),
+    role: varchar("role", { length: 20 }).notNull().default("ventas"),
     activo: boolean("activo").notNull().default(true),
     // Revocación de sesiones: se incrementa al cambiar el password.
     // El JWT lleva `v` y el middleware lo compara (mismatch = 401).
     tokenVersion: integer("token_version").notNull().default(0),
+    managerId: uuid("manager_id").references((): AnyPgColumn => users.id, {
+      onDelete: "restrict",
+    }),
     tenantId: uuid("tenant_id").references(() => tenants.id, {
       onDelete: "set null",
     }),
@@ -79,6 +83,7 @@ export const users = pgTable(
     ssoProviderIdx: index("users_sso_provider_idx").on(table.ssoProvider),
     ssoSubjectIdx: index("users_sso_subject_idx").on(table.ssoSubject),
     tenantIdIdx: index("users_tenant_id_idx").on(table.tenantId),
+    managerIdIdx: index("users_manager_id_idx").on(table.managerId),
   }),
 );
 
@@ -919,6 +924,23 @@ export const permisos = pgTable(
   },
   (table) => ({
     pk: primaryKey({ columns: [table.userId, table.modulo] }),
+  }),
+);
+
+export const roleMigrationAudit = pgTable(
+  "role_migration_audit",
+  {
+    userId: uuid("user_id").notNull(),
+    email: varchar("email", { length: 255 }).notNull(),
+    tenantId: uuid("tenant_id"),
+    previousRole: text("previous_role").notNull(),
+    migrationVersion: text("migration_version").notNull(),
+    auditedAt: timestamp("audited_at", { withTimezone: true })
+      .defaultNow()
+      .notNull(),
+  },
+  (table) => ({
+    pk: primaryKey({ columns: [table.userId, table.migrationVersion] }),
   }),
 );
 
