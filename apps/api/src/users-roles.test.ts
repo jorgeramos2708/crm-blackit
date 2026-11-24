@@ -260,6 +260,32 @@ describe("endpoints de roles y jerarquía", () => {
     }
   });
 
+  it("devuelve 409 ante un email duplicado sin alterar el usuario existente", async () => {
+    const tenantId = await createTenant();
+    await createUser(tenantId, "superadmin", "root");
+    const existingId = await createUser(tenantId, "ventas", "existing");
+    const cookie = await login("root");
+
+    const response = await app.inject({
+      method: "POST",
+      url: "/api/users",
+      headers: { cookie },
+      payload: {
+        email: `${tag}-existing@test.local`,
+        password: "Test1234!",
+        name: "Duplicado",
+        role: "ventas",
+      },
+    });
+
+    expect(response.statusCode, response.body).toBe(409);
+    const persisted = await pool.query(
+      "SELECT id, role FROM users WHERE id = $1",
+      [existingId],
+    );
+    expect(persisted.rows[0]).toMatchObject({ id: existingId, role: "ventas" });
+  });
+
   it("rechaza mover o desactivar un jefe con subordinados", async () => {
     const tenantId = await createTenant();
     await createUser(tenantId, "superadmin", "root");

@@ -2422,7 +2422,7 @@ export async function registerAuthRoutes(app: FastifyInstance) {
         } catch (err: any) {
           if (transactionOpen) await client.query("ROLLBACK");
           transactionOpen = false;
-          if (err?.code === "23505") {
+          if (err?.code === "23505" || err?.cause?.code === "23505") {
             return res.code(409).send({ error: "El email ya está registrado" });
           }
           if (err instanceof HierarchyError || err?.code === "22P02") {
