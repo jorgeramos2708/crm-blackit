@@ -1,0 +1,82 @@
+# Backlog — CRM BlackIT
+
+## In Progress
+
+### T003 — Harness y migraciones versionadas
+- **Owner:** Donatello + Raphael
+- **Aceptación:** pruebas HTTP fallan sin API; BD desechable; historial/advisory lock; dos corridas sin delta.
+- **Dependencias:** T002. **Estimación:** L.
+
+### T004 — Roles y jerarquía backend
+- **Owner:** Donatello + Splinter
+- **Aceptación:** cinco roles, `managerId`, CTE recursiva, ciclos/tenant/profundidad/último SuperAdmin cubiertos.
+- **Dependencias:** T003. **Estimación:** L.
+
+### T005 — Alcance central en todos los canales
+- **Owner:** Splinter + Donatello
+- **Aceptación:** list/detail/mutations/bulk/CSV/downloads/reportes/workers aplican la misma política; pruebas cross-branch/cross-tenant.
+- **Dependencias:** T004. **Estimación:** L.
+
+### T006 — Usuarios y árbol en Settings
+- **Owner:** Leonardo
+- **Aceptación:** altas por rol, jefe, reasignación, árbol y acceso directo protegido; solo opciones autorizadas.
+- **Dependencias:** T004, T005. **Estimación:** M.
+
+### T007 — Campos y propietario backend
+- **Owner:** Donatello
+- **Aceptación:** campos de SPEC, owner relacional y backfill con ambiguos revisables; constraints validados.
+- **Dependencias:** T004, T005. **Estimación:** L.
+
+### T008 — Formularios y listas comerciales
+- **Owner:** Leonardo + Michelangelo
+- **Aceptación:** obligatorios UI/API, owner default/visible, empresa relacional y asignación limitada.
+- **Dependencias:** T007. **Estimación:** M.
+
+### T009 — Empresa, oportunidad y cotización
+- **Owner:** Donatello + Leonardo
+- **Aceptación:** `empresaId`, oportunidad principal, ficha 360°, cotización heredada y archivos autorizados.
+- **Dependencias:** T005, T007. **Estimación:** L.
+
+### T010 — Pipeline estable y configurable
+- **Owner:** Donatello + Splinter
+- **Aceptación:** key/outcome, CRUD/reordenación, mapa de etapas, Cierre/Caído y protección de etapas en uso.
+- **Dependencias:** T003, T009. **Estimación:** L.
+
+### T011 — Kanban/Tabla unificado
+- **Owner:** Leonardo + Michelangelo
+- **Aceptación:** nueve etapas, empresa/owner/cotización, filtros, drag-drop/teclado, móvil y tres motores.
+- **Dependencias:** T009, T010. **Estimación:** L.
+
+### T012 — Comentarios y reportes por alcance
+- **Owner:** Donatello + Leonardo
+- **Aceptación:** Admon comenta sin editar; reportes individual/subárbol/grupo con paridad UI/CSV/PDF/email.
+- **Dependencias:** T005, T009, T011. **Estimación:** M.
+
+### T013 — Masivos y mailing autorizados
+- **Owner:** Donatello + Splinter
+- **Aceptación:** CSV seguro y scoped, asignación limitada, workers revalidan rol/jerarquía/estado y no duplican envíos.
+- **Dependencias:** T012. **Estimación:** L.
+
+### T014 — Integración y release candidate
+- **Owner:** Raphael + Splinter
+- **Aceptación:** suites/E2E/axe/restore/concurrencia verdes, flag y rollback ensayados, RELEASE y riesgos aprobados.
+- **Dependencias:** T001–T013. **Estimación:** L.
+
+## Review
+
+_Vacío._
+
+## Done
+
+### T001 — Formalizar gobierno del proyecto
+- **Owner:** Splinter
+- **Aceptación:** `SPEC.md`, `CONSTRAINTS.md`, `PLAN.md` y este backlog existen, están completos y se revisa el diff.
+- **Dependencias:** ninguna.
+- **Estimación:** S.
+- **Evidencia:** archivos creados y `git diff --check` sin errores.
+
+### T002 — Baseline, backup y riesgos
+- **Owner:** Raphael
+- **Aceptación:** builds/tests ejecutados con resultados; backup PostgreSQL creado; estado de datos y riesgos documentados; no se altera producción.
+- **Dependencias:** T001. **Estimación:** M.
+- **Evidencia:** `tasks/evidence/T002.md`; API 66/66, web 113 passed + 3 skipped, build web Docker PASS, backup y hash registrados.
