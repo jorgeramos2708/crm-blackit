@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import pg from "pg";
 
 const pool = new pg.Pool({
@@ -2774,25 +2775,96 @@ function splitStatements(sql: string): string[] {
   return out;
 }
 
+const MIGRATION_VERSION = "001";
+const MIGRATION_NAME = "bootstrap";
+const MIGRATION_LOCK_KEY = 1937077377;
+const BOOTSTRAP_CHECKSUM = createHash("sha256").update(BOOTSTRAP).digest("hex");
+
 async function migrate() {
-  const statements = splitStatements(BOOTSTRAP);
-  let applied = 0;
-  let skipped = 0;
-  for (const stmt of statements) {
-    try {
-      await pool.query(stmt);
-      applied++;
-    } catch (err: any) {
-      if (err?.code && DUPLICATE_CODES.has(err.code)) {
-        skipped++;
-        continue;
+  const client = await pool.connect();
+  let locked = false;
+  let transactionOpen = false;
+  try {
+    await client.query("SELECT pg_advisory_lock($1)", [MIGRATION_LOCK_KEY]);
+    locked = true;
+
+    // El bootstrap no contiene CREATE INDEX CONCURRENTLY ni otro DDL no transaccional.
+    await client.query("BEGIN");
+    transactionOpen = true;
+
+    await client.query(`
+      CREATE TABLE IF NOT EXISTS public.schema_migrations (
+        version text PRIMARY KEY,
+        name text NOT NULL,
+        checksum text NOT NULL,
+        applied_at timestamp with time zone NOT NULL DEFAULT now()
+      )
+    `);
+
+    const registered = await client.query(
+      "SELECT checksum FROM public.schema_migrations WHERE version = $1",
+      [MIGRATION_VERSION],
+    );
+    if (registered.rowCount === 1) {
+      if (registered.rows[0].checksum !== BOOTSTRAP_CHECKSUM) {
+        throw new Error(
+          `El checksum de ${MIGRATION_VERSION}_${MIGRATION_NAME} no coincide con el registrado`,
+        );
       }
-      throw err;
+      await client.query("COMMIT");
+      transactionOpen = false;
+      console.log(
+        `Migrate OK: sin cambios; ${MIGRATION_VERSION}_${MIGRATION_NAME} ya registrada`,
+      );
+      return;
+    }
+
+    const statements = splitStatements(BOOTSTRAP);
+    let applied = 0;
+    let skipped = 0;
+    for (const stmt of statements) {
+      await client.query("SAVEPOINT bootstrap_statement");
+      try {
+        await client.query(stmt);
+        applied++;
+      } catch (err: any) {
+        if (err?.code && DUPLICATE_CODES.has(err.code)) {
+          await client.query("ROLLBACK TO SAVEPOINT bootstrap_statement");
+          skipped++;
+        } else {
+          throw err;
+        }
+      }
+      await client.query("RELEASE SAVEPOINT bootstrap_statement");
+    }
+    await client.query(
+      `INSERT INTO public.schema_migrations (version, name, checksum)
+       VALUES ($1, $2, $3)`,
+      [MIGRATION_VERSION, MIGRATION_NAME, BOOTSTRAP_CHECKSUM],
+    );
+    await client.query("COMMIT");
+    transactionOpen = false;
+    console.log(
+      `Migrate OK: ${MIGRATION_VERSION}_${MIGRATION_NAME} registrada; ${applied} aplicadas, ${skipped} ya existían`,
+    );
+  } catch (err) {
+    if (transactionOpen) {
+      await client.query("ROLLBACK");
+      transactionOpen = false;
+    }
+    throw err;
+  } finally {
+    try {
+      if (locked) {
+        await client.query("SELECT pg_advisory_unlock($1)", [
+          MIGRATION_LOCK_KEY,
+        ]);
+      }
+    } finally {
+      client.release();
+      await pool.end();
     }
   }
-  console.log(`Migrate OK: ${applied} aplicadas, ${skipped} ya existían`);
-  await pool.end();
-  process.exit(0);
 }
 
 migrate().catch((err) => {

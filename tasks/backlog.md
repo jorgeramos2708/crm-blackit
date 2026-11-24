@@ -2,15 +2,12 @@
 
 ## In Progress
 
-### T003 — Harness y migraciones versionadas
-- **Owner:** Donatello + Raphael
-- **Aceptación:** pruebas HTTP fallan sin API; BD desechable; historial/advisory lock; dos corridas sin delta.
-- **Dependencias:** T002. **Estimación:** L.
-
 ### T004 — Roles y jerarquía backend
 - **Owner:** Donatello + Splinter
 - **Aceptación:** cinco roles, `managerId`, CTE recursiva, ciclos/tenant/profundidad/último SuperAdmin cubiertos.
 - **Dependencias:** T003. **Estimación:** L.
+
+## Ready
 
 ### T005 — Alcance central en todos los canales
 - **Owner:** Splinter + Donatello
@@ -80,3 +77,9 @@ _Vacío._
 - **Aceptación:** builds/tests ejecutados con resultados; backup PostgreSQL creado; estado de datos y riesgos documentados; no se altera producción.
 - **Dependencias:** T001. **Estimación:** M.
 - **Evidencia:** `tasks/evidence/T002.md`; API 66/66, web 113 passed + 3 skipped, build web Docker PASS, backup y hash registrados.
+
+### T003 — Harness y migraciones versionadas
+- **Owner:** Donatello + Raphael
+- **Aceptación:** pruebas HTTP fallan sin API; BD desechable; historial/advisory lock; dos corridas sin delta.
+- **Dependencias:** T002. **Estimación:** L.
+- **Evidencia:** `tasks/evidence/T003.md`; 61/61 unitarias/migración, 9/9 HTTP, negativo sin API, build y Prettier verdes.

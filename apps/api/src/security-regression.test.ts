@@ -1,7 +1,7 @@
 import { describe, it, expect, beforeAll, afterAll } from "vitest";
 
 // Regresión de seguridad (auditoría power-pack CR-C-11/12/13 + guards).
-// Integración HTTP contra el despliegue local; se omite si no hay API.
+// Integración HTTP: requiere una API accesible; se ejecuta con npm run test:http.
 // Usa fixtures etiquetadas sec-e2e-* y limpia todo al final.
 const BASE = process.env.API_TEST_URL || "http://localhost:8081";
 const TAG = `sec${Date.now().toString(36)}`;
@@ -30,26 +30,34 @@ async function api(
   return { status: r.status, data, cookie: m ? `token=${m[1]}` : null };
 }
 
-let reachable = false;
 let AC: string | null = null;
 const garbage: Array<{ method: string; path: string }> = [];
 const track = (method: string, path: string) => garbage.push({ method, path });
 
 describe("security-regression", () => {
   beforeAll(async () => {
+    let health: Response;
     try {
-      const h = await fetch(`${BASE}/health`);
-      reachable = h.ok;
-    } catch {
-      reachable = false;
+      health = await fetch(`${BASE}/health`);
+    } catch (cause) {
+      throw new Error(
+        `API HTTP no disponible en ${BASE}; inicia la API antes de ejecutar npm run test:http.`,
+        { cause },
+      );
     }
-    if (!reachable) return;
+    expect(
+      health.ok,
+      `API HTTP no disponible en ${BASE}: /health respondió ${health.status}.`,
+    ).toBe(true);
     const admin = await api("POST", "/api/auth/login", {
       email: "admin@crm.local",
       password: "admin1234",
     });
+    expect(
+      admin.cookie,
+      `Login de administrador falló en ${BASE} (HTTP ${admin.status}); comprueba el seed de pruebas.`,
+    ).toBeTruthy();
     AC = admin.cookie;
-    reachable = !!AC;
   }, 60000);
 
   afterAll(async () => {
@@ -64,7 +72,6 @@ describe("security-regression", () => {
   }, 120000);
 
   it("matriz de campos es solo-admin (CR-C-12)", async () => {
-    if (!reachable) return;
     const c = await api(
       "POST",
       "/api/users",
@@ -93,7 +100,6 @@ describe("security-regression", () => {
   }, 60000);
 
   it("write denegado 403 + read stripped + baseline permite (CR-C-12)", async () => {
-    if (!reachable) return;
     const c = await api(
       "POST",
       "/api/users",
@@ -178,7 +184,6 @@ describe("security-regression", () => {
   }, 120000);
 
   it("revocación por cambio de password: TOKEN_REVOKED + relogin (CR-C-11)", async () => {
-    if (!reachable) return;
     const c = await api(
       "POST",
       "/api/users",
@@ -207,7 +212,6 @@ describe("security-regression", () => {
   }, 120000);
 
   it("bulk honesto + booking concurrente único (CR-C-13)", async () => {
-    if (!reachable) return;
     const del = await api(
       "POST",
       "/api/contactos/bulk",
@@ -255,7 +259,6 @@ describe("security-regression", () => {
   }, 180000);
 
   it("no degradar/eliminar al último admin (LOW guard)", async () => {
-    if (!reachable) return;
     const me = await api("GET", "/api/auth/me", undefined, AC!);
     const admins = await api("GET", "/api/users", undefined, AC!);
     const activeAdmins = (Array.isArray(admins.data) ? admins.data : []).filter(
@@ -283,7 +286,6 @@ describe("security-regression", () => {
   }, 60000);
 
   it("ownership en singles: ajeno denegado, propio permitido", async () => {
-    if (!reachable) return;
     const c = await api(
       "POST",
       "/api/users",

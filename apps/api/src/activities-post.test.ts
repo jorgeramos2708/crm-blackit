@@ -2,7 +2,7 @@ import { describe, it, expect, beforeAll, afterAll } from "vitest";
 import pg from "pg";
 
 // POST /api/activities: alta manual de notas desde el Dashboard.
-// Integración HTTP contra el despliegue local; se omite si no hay API.
+// Integración HTTP: requiere una API accesible; se ejecuta con npm run test:http.
 // Usa fixture etiquetada y la limpia al final.
 const BASE = process.env.API_TEST_URL || "http://localhost:8081";
 const TAG = `nota${Date.now().toString(36)}`;
@@ -36,25 +36,33 @@ async function api(
   return { status: r.status, data, cookie: m ? `token=${m[1]}` : null };
 }
 
-let reachable = false;
 let AC: string | null = null;
 let createdId: string | null = null;
 
 describe("activities-post", () => {
   beforeAll(async () => {
+    let health: Response;
     try {
-      const h = await fetch(`${BASE}/health`);
-      reachable = h.ok;
-    } catch {
-      reachable = false;
+      health = await fetch(`${BASE}/health`);
+    } catch (cause) {
+      throw new Error(
+        `API HTTP no disponible en ${BASE}; inicia la API antes de ejecutar npm run test:http.`,
+        { cause },
+      );
     }
-    if (!reachable) return;
+    expect(
+      health.ok,
+      `API HTTP no disponible en ${BASE}: /health respondió ${health.status}.`,
+    ).toBe(true);
     const admin = await api("POST", "/api/auth/login", {
       email: "admin@crm.local",
       password: "admin1234",
     });
+    expect(
+      admin.cookie,
+      `Login de administrador falló en ${BASE} (HTTP ${admin.status}); comprueba el seed de pruebas.`,
+    ).toBeTruthy();
     AC = admin.cookie;
-    reachable = !!AC;
   }, 60000);
 
   afterAll(async () => {
@@ -65,19 +73,16 @@ describe("activities-post", () => {
   });
 
   it("401 sin sesión", async () => {
-    if (!reachable) return;
     const r = await api("POST", "/api/activities", { titulo: "x" });
     expect(r.status).toBe(401);
   });
 
   it("400 sin título", async () => {
-    if (!reachable) return;
     const r = await api("POST", "/api/activities", { titulo: "  " }, AC!);
     expect(r.status).toBe(400);
   });
 
   it("201 crea nota vinculada al autor", async () => {
-    if (!reachable) return;
     const r = await api(
       "POST",
       "/api/activities",
