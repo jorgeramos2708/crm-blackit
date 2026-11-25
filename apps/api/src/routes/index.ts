@@ -104,6 +104,14 @@ import {
   resolveVisibilityScope,
 } from "../services/scope.js";
 import {
+  canUseOperationalChannel,
+  filterOperationalResources,
+  findOperationalResource,
+  registerOperationalResource,
+  removeOperationalResource,
+  type OperationalResourceKind,
+} from "../services/operationalScope.js";
+import {
   assertActiveSuperadminRemains,
   assertNoSubordinates,
   HierarchyError,
@@ -134,6 +142,7 @@ import {
 } from "../middleware/fieldPermissions.js";
 import { FieldPermissionService } from "../services/fieldPermissions.js";
 import { ReportsService } from "../services/reports.js";
+import { sendCampaignEmail } from "../services/campaigns.js";
 import { MeetingSchedulerService } from "../services/meetingScheduler.js";
 import {
   sendGmail,
@@ -222,6 +231,32 @@ function duenoOk(duenoId: string | null | undefined, req: any): boolean {
   if (esAdminReq(req)) return true;
   if (!duenoId) return true; // legado sin dueño: módulo manda
   return duenoId === req?.user?.id;
+}
+
+function operationalActor(req: FastifyRequest) {
+  return {
+    id: req.user!.id,
+    role: req.user!.role,
+    tenantId: req.tenantId || "",
+  };
+}
+
+async function visibleOperationalRows<T extends { id: string }>(
+  rows: T[],
+  kind: OperationalResourceKind,
+  req: FastifyRequest,
+): Promise<T[]> {
+  if (!isAuthScopeV2Enabled()) return rows;
+  return filterOperationalResources(rows, kind, operationalActor(req));
+}
+
+async function writableOperationalResource<T extends { id: string }>(
+  rows: T[],
+  kind: OperationalResourceKind,
+  req: FastifyRequest,
+): Promise<T | null> {
+  if (!isAuthScopeV2Enabled()) return rows[0] || null;
+  return findOperationalResource(rows, kind, operationalActor(req));
 }
 
 interface AutomatizacionParams {
@@ -835,6 +870,12 @@ export async function registerAuthRoutes(app: FastifyInstance) {
     },
     {
       method: "GET",
+      re: /^\/api\/email-tracking(\/|$)/,
+      modulo: "campañas",
+      accion: "r",
+    },
+    {
+      method: "GET",
       re: /^\/api\/(microsoft|google)\/(emails|profile|subscriptions|status)(\/|$)/,
       modulo: "correos",
       accion: "r",
@@ -882,6 +923,122 @@ export async function registerAuthRoutes(app: FastifyInstance) {
       return reply
         .code(403)
         .send({ error: "Sin permiso para este módulo", code: "FORBIDDEN" });
+    }
+    const operationalPath =
+      /^\/api\/(email-campaigns|email-templates|contact-lists|email-subscriptions|automatizaciones|email-tracking)(\/|$)/.test(
+        path,
+      ) || path === "/api/reportes/campanas";
+    if (isAuthScopeV2Enabled() && operationalPath) {
+      const actor = {
+        id: u.id,
+        role: u.role,
+        tenantId: (req as any).tenantId || "",
+      };
+      const requestedAction =
+        req.method === "DELETE" || (req.body as any)?.action === "delete"
+          ? "delete"
+          : "read";
+      if (!canUseOperationalChannel(actor, requestedAction)) {
+        return reply.code(403).send({
+          error: "Canal no autorizado para este rol",
+          code: "FORBIDDEN",
+        });
+      }
+
+      const resourceMatch =
+        /^\/api\/(email-campaigns|email-templates|contact-lists|automatizaciones)\/([^/]+)/.exec(
+          path,
+        );
+      const resourceConfig: Record<
+        string,
+        { table: string; kind: OperationalResourceKind }
+      > = {
+        "email-campaigns": { table: "email_campaigns", kind: "email-campaign" },
+        "email-templates": { table: "email_templates", kind: "email-template" },
+        "contact-lists": { table: "contact_lists", kind: "contact-list" },
+        automatizaciones: { table: "automatizaciones", kind: "automatizacion" },
+      };
+      if (resourceMatch && !["bulk"].includes(resourceMatch[2])) {
+        const config = resourceConfig[resourceMatch[1]];
+        const id = resourceMatch[2];
+        if (!UUID_RE.test(id))
+          return reply.code(404).send({ error: "No encontrado" });
+        const result = await pool.query(
+          `SELECT id FROM public.${config.table} WHERE id = $1 LIMIT 1`,
+          [id],
+        );
+        const visible = await findOperationalResource(
+          result.rows as Array<{ id: string }>,
+          config.kind,
+          actor,
+        );
+        if (!visible) return reply.code(404).send({ error: "No encontrado" });
+      }
+
+      if (path === "/api/email-campaigns" && req.method === "POST") {
+        const templateId = (req.body as any)?.templateId;
+        if (typeof templateId !== "string" || !UUID_RE.test(templateId)) {
+          return reply.code(404).send({ error: "Plantilla no encontrada" });
+        }
+        const result = await pool.query(
+          "SELECT id FROM public.email_templates WHERE id = $1",
+          [templateId],
+        );
+        if (
+          !(await findOperationalResource(
+            result.rows as Array<{ id: string }>,
+            "email-template",
+            actor,
+          ))
+        ) {
+          return reply.code(404).send({ error: "Plantilla no encontrada" });
+        }
+      }
+
+      if (
+        /^\/api\/contact-lists\/[^/]+\/members\/?$/.test(path) &&
+        req.method === "POST"
+      ) {
+        if (!canPerformScopeAction(actor, "read_unassigned")) {
+          return reply.code(403).send({
+            error: "Contactos sin propietario: solo Admin",
+            code: "FORBIDDEN",
+          });
+        }
+        const contactoId = (req.body as any)?.contactoId;
+        if (typeof contactoId !== "string" || !UUID_RE.test(contactoId)) {
+          return reply.code(404).send({ error: "Contacto no encontrado" });
+        }
+        const contact = await pool.query(
+          "SELECT id FROM public.contactos WHERE id = $1 AND tenant_id = $2 LIMIT 1",
+          [contactoId, actor.tenantId],
+        );
+        if (!contact.rowCount)
+          return reply.code(404).send({ error: "Contacto no encontrado" });
+      }
+
+      if (path === "/api/email-campaigns/bulk" && req.method === "POST") {
+        const ids = Array.isArray((req.body as any)?.ids)
+          ? (req.body as any).ids
+          : [];
+        const rows = ids.length
+          ? await db
+              .select({ id: emailCampaigns.id })
+              .from(emailCampaigns)
+              .where(inArray(emailCampaigns.id, ids))
+          : [];
+        const visible = await filterOperationalResources(
+          rows,
+          "email-campaign",
+          actor,
+        );
+        if (visible.length !== new Set(ids).size) {
+          return reply.code(403).send({
+            error: "Bulk contiene recursos fuera de alcance",
+            code: "FORBIDDEN",
+          });
+        }
+      }
     }
   });
 
@@ -2427,6 +2584,11 @@ export async function registerAuthRoutes(app: FastifyInstance) {
         estado?: string;
       };
       const conditions = [];
+      if (isAuthScopeV2Enabled()) {
+        const actor = operationalActor(req);
+        if (!canPerformScopeAction(actor, "read_unassigned")) return [];
+        conditions.push(eq(emailSubscriptions.tenantId, actor.tenantId));
+      }
       if (contactoId)
         conditions.push(eq(emailSubscriptions.contactoId, contactoId));
       if (listaId) conditions.push(eq(emailSubscriptions.listaId, listaId));
@@ -2999,6 +3161,7 @@ export async function registerAuthRoutes(app: FastifyInstance) {
         oportunidadId: opp.id,
         stageId: opp.stageId,
         userId: req.user?.id,
+        tenantId: req.tenantId || "",
         pipelineId: opp.pipelineId,
         importe: opp.importe,
         probabilidad: opp.probabilidad,
@@ -3192,6 +3355,7 @@ export async function registerAuthRoutes(app: FastifyInstance) {
               esFinal: oldStage?.esFinal,
             },
             userId: req.user?.id,
+            tenantId: req.tenantId || "",
             pipelineId: opp.pipelineId,
             importe: opp.importe,
             probabilidad: opp.probabilidad,
@@ -3215,6 +3379,7 @@ export async function registerAuthRoutes(app: FastifyInstance) {
             motivoGanado: opp.motivoGanado,
             motivoPerdido: opp.motivoPerdido,
             userId: req.user?.id,
+            tenantId: req.tenantId || "",
             pipelineId: opp.pipelineId,
             importe: opp.importe,
             probabilidad: opp.probabilidad,
@@ -3565,6 +3730,7 @@ export async function registerAuthRoutes(app: FastifyInstance) {
         nombre: contacto.nombre,
         email: contacto.email,
         userId: req.user?.id,
+        tenantId: req.tenantId || "",
       }).catch((err) =>
         console.error("automatizaciones contacto_created:", err),
       );
@@ -4754,7 +4920,10 @@ export async function registerAuthRoutes(app: FastifyInstance) {
         t.estado !== "cancelada"
       ) {
         try {
-          await scheduleTaskDueReminder(t.id, t.vencimiento);
+          await scheduleTaskDueReminder(t.id, t.vencimiento, {
+            actorId: req.user!.id,
+            tenantId: req.tenantId || "",
+          });
         } catch (err) {
           console.error("No se pudo agendar vencimiento tarea:", err);
         }
@@ -4832,7 +5001,10 @@ export async function registerAuthRoutes(app: FastifyInstance) {
           t.estado !== "completada" &&
           t.estado !== "cancelada"
         ) {
-          await scheduleTaskDueReminder(t.id, t.vencimiento);
+          await scheduleTaskDueReminder(t.id, t.vencimiento, {
+            actorId: req.user!.id,
+            tenantId: req.tenantId || "",
+          });
         }
       } catch (err) {
         console.error("No se pudo re-agendar tarea:", err);
@@ -5457,6 +5629,13 @@ export async function registerAuthRoutes(app: FastifyInstance) {
         }>,
       ) => {
         const { pipelineId, alcance } = req.query;
+        const scope = isAuthScopeV2Enabled()
+          ? await resolveVisibilityScope(pool, {
+              id: req.user!.id,
+              role: req.user!.role,
+              tenantId: req.tenantId || "",
+            })
+          : undefined;
         const stageCond = pipelineId
           ? eq(pipelineStages.pipelineId, pipelineId)
           : undefined;
@@ -5468,14 +5647,15 @@ export async function registerAuthRoutes(app: FastifyInstance) {
 
         // Scoping por alcance: admin/todos = todo, user/mio = solo propias
         const isAdmin = req.user?.role === "admin";
-        const scope =
+        const legacyScope =
           alcance === "todos" && isAdmin
             ? "todos"
             : alcance === "equipo" && isAdmin
               ? "equipo"
               : "mio";
-        const ownerCond =
-          scope === "mio"
+        const ownerCond = scope
+          ? buildOwnerVisibilityCondition(oportunidades.propietarioId, scope)
+          : legacyScope === "mio"
             ? eq(oportunidades.propietarioId, req.user!.id)
             : undefined;
 
@@ -5520,7 +5700,7 @@ export async function registerAuthRoutes(app: FastifyInstance) {
           estimadoTotal,
           ticketMedio: total ? Math.round(valorTotal / total) : 0,
           etapas,
-          alcance: scope,
+          alcance: legacyScope,
         };
       },
     );
@@ -5542,6 +5722,16 @@ export async function registerAuthRoutes(app: FastifyInstance) {
           sql`${oportunidades.createdAt} >= date_trunc('month', now()) - (${meses} - 1) * interval '1 month'`,
         ];
         if (pipelineId) conds.push(eq(oportunidades.pipelineId, pipelineId));
+        if (isAuthScopeV2Enabled()) {
+          const scope = await resolveVisibilityScope(pool, {
+            id: req.user!.id,
+            role: req.user!.role,
+            tenantId: req.tenantId || "",
+          });
+          conds.push(
+            buildOwnerVisibilityCondition(oportunidades.propietarioId, scope),
+          );
+        }
         const rows = await db
           .select({
             mes: sql<string>`to_char(date_trunc('month', ${oportunidades.createdAt}), 'YYYY-MM')`,
@@ -5585,6 +5775,22 @@ export async function registerAuthRoutes(app: FastifyInstance) {
         }>,
       ) => {
         const conds = [];
+        if (isAuthScopeV2Enabled()) {
+          const actor = {
+            id: req.user!.id,
+            role: req.user!.role,
+            tenantId: req.tenantId || "",
+          };
+          const scope = await resolveVisibilityScope(pool, actor);
+          conds.push(
+            buildEntityVisibilityCondition(
+              activities.entityType,
+              activities.entityId,
+              actor,
+              scope,
+            ),
+          );
+        }
         if (req.query.desde)
           conds.push(
             sql`${activities.createdAt} >= ${new Date(req.query.desde)}`,
@@ -5651,6 +5857,16 @@ export async function registerAuthRoutes(app: FastifyInstance) {
         }>,
       ) => {
         const conds = [sql`${oportunidades.propietarioId} is not null`];
+        if (isAuthScopeV2Enabled()) {
+          const scope = await resolveVisibilityScope(pool, {
+            id: req.user!.id,
+            role: req.user!.role,
+            tenantId: req.tenantId || "",
+          });
+          conds.push(
+            buildOwnerVisibilityCondition(oportunidades.propietarioId, scope),
+          );
+        }
         if (req.query.pipelineId)
           conds.push(eq(oportunidades.pipelineId, req.query.pipelineId));
         if (req.query.desde)
@@ -5693,6 +5909,10 @@ export async function registerAuthRoutes(app: FastifyInstance) {
 
     // Fase 3 — Reporte agregado de campañas de email
     app.get("/api/reportes/campanas", async () => {
+      // Sin ownership persistente del tracking histórico no hay agregado seguro.
+      if (isAuthScopeV2Enabled()) {
+        return { currency: env.CURRENCY, campanas: [] };
+      }
       const camps = await db
         .select()
         .from(emailCampaigns)
@@ -5756,15 +5976,26 @@ export async function registerAuthRoutes(app: FastifyInstance) {
     });
 
     // Fase 3 — Resumen de tareas (pendientes/completadas por prioridad)
-    app.get("/api/reportes/tareas", async () => {
+    app.get("/api/reportes/tareas", async (req) => {
+      const scope = isAuthScopeV2Enabled()
+        ? await resolveVisibilityScope(pool, {
+            id: req.user!.id,
+            role: req.user!.role,
+            tenantId: req.tenantId || "",
+          })
+        : undefined;
+      const visibility = scope
+        ? buildOwnerVisibilityCondition(tareas.asignadoId, scope)
+        : undefined;
       const porEstado = await db
         .select({ estado: tareas.estado, count: count() })
         .from(tareas)
+        .where(visibility)
         .groupBy(tareas.estado);
       const porPrioridad = await db
         .select({ prioridad: tareas.prioridad, count: count() })
         .from(tareas)
-        .where(sql`${tareas.estado} != 'completada'`)
+        .where(and(sql`${tareas.estado} != 'completada'`, visibility))
         .groupBy(tareas.prioridad);
       const [vencidas] = await db
         .select({ count: count() })
@@ -5773,6 +6004,7 @@ export async function registerAuthRoutes(app: FastifyInstance) {
           and(
             sql`${tareas.vencimiento} < now()`,
             sql`${tareas.estado} != 'completada'`,
+            visibility,
           ),
         );
       return {
@@ -5793,17 +6025,26 @@ export async function registerAuthRoutes(app: FastifyInstance) {
     await registerLeadScoringRoutes(app);
 
     // Automatizaciones
-    app.get("/api/automatizaciones", async () =>
-      db
-        .select()
-        .from(automatizaciones)
-        .orderBy(desc(automatizaciones.createdAt)),
+    app.get("/api/automatizaciones", async (req) =>
+      visibleOperationalRows(
+        await db
+          .select()
+          .from(automatizaciones)
+          .orderBy(desc(automatizaciones.createdAt)),
+        "automatizacion",
+        req,
+      ),
     );
     app.post("/api/automatizaciones", async (req, res) => {
       const [auto] = await db
         .insert(automatizaciones)
         .values(req.body as any)
         .returning();
+      await registerOperationalResource(
+        "automatizacion",
+        auto.id,
+        operationalActor(req),
+      );
       return res.code(201).send(auto);
     });
     app.put(
@@ -5848,14 +6089,26 @@ export async function registerAuthRoutes(app: FastifyInstance) {
     );
 
     // Email templates
-    app.get("/api/email-templates", async () =>
-      db.select().from(emailTemplates).orderBy(desc(emailTemplates.createdAt)),
+    app.get("/api/email-templates", async (req) =>
+      visibleOperationalRows(
+        await db
+          .select()
+          .from(emailTemplates)
+          .orderBy(desc(emailTemplates.createdAt)),
+        "email-template",
+        req,
+      ),
     );
     app.post("/api/email-templates", async (req, res) => {
       const [tpl] = await db
         .insert(emailTemplates)
         .values(req.body as any)
         .returning();
+      await registerOperationalResource(
+        "email-template",
+        tpl.id,
+        operationalActor(req),
+      );
       return res.code(201).send(tpl);
     });
     app.put(
@@ -5888,14 +6141,26 @@ export async function registerAuthRoutes(app: FastifyInstance) {
     );
 
     // Email campaigns
-    app.get("/api/email-campaigns", async () =>
-      db.select().from(emailCampaigns).orderBy(desc(emailCampaigns.createdAt)),
+    app.get("/api/email-campaigns", async (req) =>
+      visibleOperationalRows(
+        await db
+          .select()
+          .from(emailCampaigns)
+          .orderBy(desc(emailCampaigns.createdAt)),
+        "email-campaign",
+        req,
+      ),
     );
     app.post("/api/email-campaigns", async (req, res) => {
       const [campaign] = await db
         .insert(emailCampaigns)
         .values(req.body as any)
         .returning();
+      await registerOperationalResource(
+        "email-campaign",
+        campaign.id,
+        operationalActor(req),
+      );
       // Fase 2: si tiene fecha futura, encolar envío diferido
       if (campaign.programadaPara && campaign.estado !== "enviada") {
         try {
@@ -5903,7 +6168,10 @@ export async function registerAuthRoutes(app: FastifyInstance) {
             campaign.programadaPara instanceof Date
               ? campaign.programadaPara
               : new Date(campaign.programadaPara);
-          await scheduleCampaignSend(campaign.id, when);
+          await scheduleCampaignSend(campaign.id, when, {
+            actorId: req.user!.id,
+            tenantId: req.tenantId || "",
+          });
         } catch (err) {
           console.error("No se pudo agendar campaña:", err);
         }
@@ -5913,6 +6181,27 @@ export async function registerAuthRoutes(app: FastifyInstance) {
     app.post(
       "/api/email-campaigns/:id/send",
       async (req: FastifyRequest<{ Params: EmailCampaignParams }>, res) => {
+        if (isAuthScopeV2Enabled()) {
+          try {
+            return await sendCampaignEmail(req.params.id, {
+              actorId: req.user!.id,
+              tenantId: req.tenantId || "",
+              listaId: (req.body as any)?.listaId,
+            });
+          } catch (error: any) {
+            if (error?.code === "WORKER_UNAUTHORIZED") {
+              return res
+                .code(403)
+                .send({ error: "Actor no autorizado", code: "FORBIDDEN" });
+            }
+            if (
+              ["CAMPAIGN_NOT_FOUND", "LIST_NOT_FOUND"].includes(error?.message)
+            ) {
+              return res.code(404).send({ error: "No encontrada" });
+            }
+            throw error;
+          }
+        }
         const [campaign] = await db
           .select()
           .from(emailCampaigns)
@@ -6038,6 +6327,7 @@ export async function registerAuthRoutes(app: FastifyInstance) {
             await scheduleCampaignSend(
               campaign.id,
               new Date(campaign.programadaPara),
+              { actorId: req.user!.id, tenantId: req.tenantId || "" },
             );
           }
         } catch (err) {
@@ -6119,14 +6409,26 @@ export async function registerAuthRoutes(app: FastifyInstance) {
     );
 
     // Contact Lists
-    app.get("/api/contact-lists", async () =>
-      db.select().from(contactLists).orderBy(desc(contactLists.createdAt)),
+    app.get("/api/contact-lists", async (req) =>
+      visibleOperationalRows(
+        await db
+          .select()
+          .from(contactLists)
+          .orderBy(desc(contactLists.createdAt)),
+        "contact-list",
+        req,
+      ),
     );
     app.post("/api/contact-lists", async (req, res) => {
       const [list] = await db
         .insert(contactLists)
         .values(req.body as any)
         .returning();
+      await registerOperationalResource(
+        "contact-list",
+        list.id,
+        operationalActor(req),
+      );
       return res.code(201).send(list);
     });
     app.get(
@@ -6173,6 +6475,28 @@ export async function registerAuthRoutes(app: FastifyInstance) {
     app.get(
       "/api/contact-lists/:id/members",
       async (req: FastifyRequest<{ Params: ContactListParams }>) => {
+        if (isAuthScopeV2Enabled()) {
+          const actor = operationalActor(req);
+          if (!canPerformScopeAction(actor, "read_unassigned")) return [];
+          return db
+            .select({
+              id: contactListMembers.id,
+              listId: contactListMembers.listId,
+              contactoId: contactListMembers.contactoId,
+              addedAt: contactListMembers.addedAt,
+            })
+            .from(contactListMembers)
+            .innerJoin(
+              contactos,
+              eq(contactListMembers.contactoId, contactos.id),
+            )
+            .where(
+              and(
+                eq(contactListMembers.listId, req.params.id),
+                eq(contactos.tenantId, actor.tenantId),
+              ),
+            );
+        }
         return db
           .select()
           .from(contactListMembers)
@@ -6305,6 +6629,7 @@ export async function registerAuthRoutes(app: FastifyInstance) {
         }>,
       ) => {
         const { campaignId, contactoId, tipo, limit = "100" } = req.query;
+        if (isAuthScopeV2Enabled()) return [];
         const conditions = [];
         if (campaignId)
           conditions.push(eq(emailTracking.campaignId, campaignId));
@@ -6321,7 +6646,10 @@ export async function registerAuthRoutes(app: FastifyInstance) {
     );
     app.get(
       "/api/email-tracking/stats/:campaignId",
-      async (req: FastifyRequest<{ Params: { campaignId: string } }>) => {
+      async (req: FastifyRequest<{ Params: { campaignId: string } }>, res) => {
+        if (isAuthScopeV2Enabled()) {
+          return res.code(404).send({ error: "No encontrado" });
+        }
         const tipoMap: Record<string, keyof typeof stats> = {
           sent: "sent",
           open: "opens",
@@ -6566,6 +6894,15 @@ export async function registerAuthRoutes(app: FastifyInstance) {
     await registerFieldPermissionRoutes(app);
 
     // Reports Routes
+    async function reportsVisibilityScope(request: FastifyRequest) {
+      if (!isAuthScopeV2Enabled()) return undefined;
+      return resolveVisibilityScope(pool, {
+        id: request.user!.id,
+        role: request.user!.role,
+        tenantId: request.tenantId || "",
+      });
+    }
+
     app.get(
       "/api/reportes/funnel",
       async (request: FastifyRequest, reply: FastifyReply) => {
@@ -6574,10 +6911,11 @@ export async function registerAuthRoutes(app: FastifyInstance) {
           pipelineId?: string;
           period?: string;
         };
-        const data = await ReportsService.getFunnelMetrics(tenantId, {
-          pipelineId,
-          period,
-        });
+        const data = await ReportsService.getFunnelMetrics(
+          tenantId,
+          { pipelineId, period },
+          await reportsVisibilityScope(request),
+        );
         return data;
       },
     );
@@ -6587,7 +6925,11 @@ export async function registerAuthRoutes(app: FastifyInstance) {
       async (request: FastifyRequest, reply: FastifyReply) => {
         const tenantId = request.tenantId || "default";
         const { period = "12w" } = request.query as { period?: string };
-        const data = await ReportsService.getVelocity(tenantId, { period });
+        const data = await ReportsService.getVelocity(
+          tenantId,
+          { period },
+          await reportsVisibilityScope(request),
+        );
         return data;
       },
     );
@@ -6597,7 +6939,11 @@ export async function registerAuthRoutes(app: FastifyInstance) {
       async (request: FastifyRequest, reply: FastifyReply) => {
         const tenantId = request.tenantId || "default";
         const { period = "6m" } = request.query as { period?: string };
-        const data = await ReportsService.getForecast(tenantId, { period });
+        const data = await ReportsService.getForecast(
+          tenantId,
+          { period },
+          await reportsVisibilityScope(request),
+        );
         return data;
       },
     );
@@ -6607,9 +6953,11 @@ export async function registerAuthRoutes(app: FastifyInstance) {
       async (request: FastifyRequest, reply: FastifyReply) => {
         const tenantId = request.tenantId || "default";
         const { period = "4w" } = request.query as { period?: string };
-        const data = await ReportsService.getRepPerformance(tenantId, {
-          period,
-        });
+        const data = await ReportsService.getRepPerformance(
+          tenantId,
+          { period },
+          await reportsVisibilityScope(request),
+        );
         return data;
       },
     );
@@ -6619,9 +6967,11 @@ export async function registerAuthRoutes(app: FastifyInstance) {
       async (request: FastifyRequest, reply: FastifyReply) => {
         const tenantId = request.tenantId || "default";
         const { months = "12" } = request.query as { months?: string };
-        const data = await ReportsService.getCohortRetention(tenantId, {
-          months: parseInt(months),
-        });
+        const data = await ReportsService.getCohortRetention(
+          tenantId,
+          { months: parseInt(months) },
+          await reportsVisibilityScope(request),
+        );
         return data;
       },
     );

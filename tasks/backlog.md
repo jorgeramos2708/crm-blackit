@@ -2,54 +2,60 @@
 
 ## In Progress
 
-### T005B2 — Alcance en reportes, listas/mailing, schedules y workers
-- **Owner:** Splinter + Donatello
-- **Aceptación:** reportes/schedules/workers y listas/mailing reutilizan la política central; paridad de IDs/importes, revalidación de rol/jerarquía/estado y pruebas cross-branch/cross-tenant.
-- **Dependencias:** T005B1. **Estimación:** L.
+_Vacío._
 
 ## Ready
 
 ### T006 — Usuarios y árbol en Settings
+
 - **Owner:** Leonardo
 - **Aceptación:** altas por rol, jefe, reasignación, árbol y acceso directo protegido; solo opciones autorizadas.
 - **Dependencias:** T004, T005. **Estimación:** M.
 
 ### T007 — Campos y propietario backend
+
 - **Owner:** Donatello
 - **Aceptación:** campos de SPEC, owner relacional y backfill con ambiguos revisables; constraints validados.
 - **Dependencias:** T004, T005. **Estimación:** L.
 
 ### T008 — Formularios y listas comerciales
+
 - **Owner:** Leonardo + Michelangelo
 - **Aceptación:** obligatorios UI/API, owner default/visible, empresa relacional y asignación limitada.
 - **Dependencias:** T007. **Estimación:** M.
 
 ### T009 — Empresa, oportunidad y cotización
+
 - **Owner:** Donatello + Leonardo
 - **Aceptación:** `empresaId`, oportunidad principal, ficha 360°, cotización heredada y archivos autorizados.
 - **Dependencias:** T005, T007. **Estimación:** L.
 
 ### T010 — Pipeline estable y configurable
+
 - **Owner:** Donatello + Splinter
 - **Aceptación:** key/outcome, CRUD/reordenación, mapa de etapas, Cierre/Caído y protección de etapas en uso.
 - **Dependencias:** T003, T009. **Estimación:** L.
 
 ### T011 — Kanban/Tabla unificado
+
 - **Owner:** Leonardo + Michelangelo
 - **Aceptación:** nueve etapas, empresa/owner/cotización, filtros, drag-drop/teclado, móvil y tres motores.
 - **Dependencias:** T009, T010. **Estimación:** L.
 
 ### T012 — Comentarios y reportes por alcance
+
 - **Owner:** Donatello + Leonardo
 - **Aceptación:** Admon comenta sin editar; reportes individual/subárbol/grupo con paridad UI/CSV/PDF/email.
 - **Dependencias:** T005, T009, T011. **Estimación:** M.
 
 ### T013 — Masivos y mailing autorizados
+
 - **Owner:** Donatello + Splinter
 - **Aceptación:** CSV seguro y scoped, asignación limitada, workers revalidan rol/jerarquía/estado y no duplican envíos.
 - **Dependencias:** T012. **Estimación:** L.
 
 ### T014 — Integración y release candidate
+
 - **Owner:** Raphael + Splinter
 - **Aceptación:** suites/E2E/axe/restore/concurrencia verdes, flag y rollback ensayados, RELEASE y riesgos aprobados.
 - **Dependencias:** T001–T013. **Estimación:** L.
@@ -60,7 +66,15 @@ _Vacío._
 
 ## Done
 
+### T005B2 — Alcance en reportes, listas/mailing, schedules y workers
+
+- **Owner:** Splinter + Donatello
+- **Aceptación:** política central y revalidación en reportes/schedules/mailing/jobs/automatizaciones; paridad de IDs/importes y pruebas cross-branch/cross-tenant. Los canales sin contexto quedan fail-closed bajo V2, no habilitados.
+- **Dependencias:** T005B1. **Estimación:** L.
+- **Evidencia:** `tasks/evidence/T005B2.md`; 152/152 suite completa con ambas bases, 20/20 pruebas B2, HTTP 9/9, build y Prettier verdes. Residuales operativos en D-05–D-07/R-13–R-15; no equivale a activar T005 en producción.
+
 ### T001 — Formalizar gobierno del proyecto
+
 - **Owner:** Splinter
 - **Aceptación:** `SPEC.md`, `CONSTRAINTS.md`, `PLAN.md` y este backlog existen, están completos y se revisa el diff.
 - **Dependencias:** ninguna.
@@ -68,30 +82,35 @@ _Vacío._
 - **Evidencia:** archivos creados y `git diff --check` sin errores.
 
 ### T002 — Baseline, backup y riesgos
+
 - **Owner:** Raphael
 - **Aceptación:** builds/tests ejecutados con resultados; backup PostgreSQL creado; estado de datos y riesgos documentados; no se altera producción.
 - **Dependencias:** T001. **Estimación:** M.
 - **Evidencia:** `tasks/evidence/T002.md`; API 66/66, web 113 passed + 3 skipped, build web Docker PASS, backup y hash registrados.
 
 ### T003 — Harness y migraciones versionadas
+
 - **Owner:** Donatello + Raphael
 - **Aceptación:** pruebas HTTP fallan sin API; BD desechable; historial/advisory lock; dos corridas sin delta.
 - **Dependencias:** T002. **Estimación:** L.
 - **Evidencia:** `tasks/evidence/T003.md`; 61/61 unitarias/migración, 9/9 HTTP, negativo sin API, build y Prettier verdes.
 
 ### T004 — Roles y jerarquía backend
+
 - **Owner:** Donatello + Splinter
 - **Aceptación:** cinco roles, `managerId`, CTE recursiva, ciclos/tenant/profundidad/último SuperAdmin cubiertos.
 - **Dependencias:** T003. **Estimación:** L.
 - **Evidencia:** `tasks/evidence/T004.md`; 84/84 pruebas, migración local idempotente, reinicio realizado y SuperAdmin BlackIT configurado.
 
 ### T005A — Política central y recursos core
+
 - **Owner:** Splinter + Donatello
 - **Aceptación:** servicio central con flag OFF por defecto; oportunidades list/detail/create/update/delete/export/bulk/timeline y legado de contactos/companies con pruebas cross-branch/cross-tenant y compatibilidad OFF.
 - **Dependencias:** T004. **Estimación:** L.
 - **Evidencia:** `tasks/evidence/T005A.md`; 113/113 suite completa, 28/28 pruebas de alcance, cobertura scope.ts 100%, HTTP 9/9.
 
 ### T005B1 — Alcance central en canales secundarios operativos
+
 - **Owner:** Splinter + Donatello
 - **Aceptación:** tareas, cotizaciones, archivos/downloads, import y comentarios reutilizan T005A con flag OFF; pruebas cross-branch/cross-tenant, unassigned, descarga y compatibilidad OFF verdes.
 - **Dependencias:** T005A. **Estimación:** L.

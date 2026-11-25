@@ -1,5 +1,19 @@
 import { Queue, Worker, JobsOptions, Job } from "bullmq";
 import { env } from "../config.js";
+import { isAuthScopeV2Enabled } from "./scope.js";
+
+export interface JobActorContext {
+  actorId: string;
+  tenantId: string;
+}
+
+function jobActorData(context?: JobActorContext) {
+  if (!isAuthScopeV2Enabled()) return {};
+  if (!context?.actorId || !context?.tenantId) {
+    throw new Error("WORKER_UNAUTHORIZED");
+  }
+  return { actorId: context.actorId, tenantId: context.tenantId };
+}
 
 const QUEUE_ACTION = "automatizaciones-action";
 const QUEUE_CAMPAIGN = "email-campaign-send";
@@ -91,12 +105,14 @@ export async function scheduleAction(
 export async function scheduleCampaignSend(
   campaignId: string,
   when: Date,
+  context?: JobActorContext,
 ): Promise<string | null> {
+  const actorData = jobActorData(context);
   const ms = when.getTime() - Date.now();
   if (ms <= 0) return null;
   const job = await getCampaignQueue().add(
     "send-campaign",
-    { campaignId },
+    { campaignId, ...actorData },
     { delay: ms, jobId: `campaign-${campaignId}` },
   );
   return job.id!;
@@ -107,12 +123,14 @@ export async function scheduleSequenceStep(
   enrollmentId: string,
   stepIndex: number,
   when: Date,
+  context?: JobActorContext,
 ): Promise<string | null> {
+  const actorData = jobActorData(context);
   const ms = when.getTime() - Date.now();
   if (ms <= 0) return null;
   const job = await getSequenceQueue().add(
     "process-sequence-step",
-    { sequenceId, enrollmentId, stepIndex },
+    { sequenceId, enrollmentId, stepIndex, ...actorData },
     { delay: ms, jobId: `seq-${sequenceId}-${enrollmentId}-${stepIndex}` },
   );
   return job.id!;
@@ -121,12 +139,14 @@ export async function scheduleSequenceStep(
 export async function scheduleTaskDueReminder(
   taskId: string,
   when: Date,
+  context?: JobActorContext,
 ): Promise<string | null> {
+  const actorData = jobActorData(context);
   const ms = when.getTime() - Date.now();
   if (ms <= 0) return null;
   const job = await getTaskQueue().add(
     "task-due",
-    { taskId },
+    { taskId, ...actorData },
     { delay: ms, jobId: `task-${taskId}` },
   );
   return job.id!;

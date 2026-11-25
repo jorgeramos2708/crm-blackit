@@ -1,4 +1,4 @@
-import { db } from "../db/index.js";
+import { db, pool } from "../db/index.js";
 import {
   automatizaciones,
   oportunidades,
@@ -8,10 +8,89 @@ import {
   contactos,
   activities,
   tareas,
+  emailSubscriptions,
 } from "../db/schema.js";
 import { eq, and } from "drizzle-orm";
 import { sendEmail } from "./email.js";
 import { scheduleAction } from "./queues.js";
+import {
+  buildOwnerVisibilityCondition,
+  canAssignOwner,
+  isAuthScopeV2Enabled,
+  resolveVisibilityScope,
+} from "./scope.js";
+import { isAdminRole } from "./roles.js";
+import {
+  filterMailingContacts,
+  findOperationalResource,
+  getOperationalOwnership,
+  resolveExecutionActor,
+  resolveOperationalExecution,
+  type OperationalExecutionContext,
+} from "./operationalScope.js";
+
+interface AuthorizedAutomationExecution {
+  trigger: { id: string; role: string; tenantId: string };
+  owner: OperationalExecutionContext;
+  automation: typeof automatizaciones.$inferSelect;
+  opportunity: typeof oportunidades.$inferSelect;
+}
+
+function automationUnauthorized(): Error {
+  return new Error("WORKER_UNAUTHORIZED");
+}
+
+async function resolveAutomationExecution(
+  context: TriggerContext,
+): Promise<AuthorizedAutomationExecution> {
+  if (!context.automatizacionId || !context.userId || !context.tenantId) {
+    throw automationUnauthorized();
+  }
+  const trigger = await resolveExecutionActor(context.userId, context.tenantId);
+  const ownership = await getOperationalOwnership(
+    "automatizacion",
+    context.automatizacionId,
+  );
+  if (!trigger || !ownership || ownership.tenantId !== context.tenantId) {
+    throw automationUnauthorized();
+  }
+  const owner = await resolveOperationalExecution(
+    ownership.actorId,
+    ownership.tenantId,
+    "execute",
+  );
+  if (!owner) throw automationUnauthorized();
+  const [automation] = await db
+    .select()
+    .from(automatizaciones)
+    .where(
+      and(
+        eq(automatizaciones.id, context.automatizacionId),
+        eq(automatizaciones.activo, true),
+        eq(automatizaciones.evento, context.evento),
+      ),
+    )
+    .limit(1);
+  if (!automation || !context.oportunidadId) throw automationUnauthorized();
+
+  const triggerScope = await resolveVisibilityScope(pool, trigger);
+  const [opportunity] = await db
+    .select()
+    .from(oportunidades)
+    .where(
+      and(
+        eq(oportunidades.id, context.oportunidadId),
+        buildOwnerVisibilityCondition(
+          oportunidades.propietarioId,
+          triggerScope,
+        ),
+        buildOwnerVisibilityCondition(oportunidades.propietarioId, owner.scope),
+      ),
+    )
+    .limit(1);
+  if (!opportunity) throw automationUnauthorized();
+  return { trigger, owner, automation, opportunity };
+}
 
 interface Condition {
   campo: string;
@@ -30,6 +109,8 @@ interface TriggerContext {
   stageId?: string;
   oldStageId?: string;
   userId?: string;
+  tenantId?: string;
+  automatizacionId?: string;
   [key: string]: any;
 }
 
@@ -82,6 +163,27 @@ async function executeAction(
   context: TriggerContext,
 ): Promise<void> {
   const { tipo, ...params } = action;
+  const execution = isAuthScopeV2Enabled()
+    ? await resolveAutomationExecution(context)
+    : null;
+  if (execution) {
+    if (
+      tipo === "update_field" &&
+      ![
+        "nombre",
+        "descripcion",
+        "importe",
+        "probabilidad",
+        "ivaIncluido",
+        "fechaCierreEstimada",
+      ].includes(params.campo)
+    ) {
+      throw automationUnauthorized();
+    }
+    if (tipo === "webhook" && !isAdminRole(execution.owner.actor.role)) {
+      throw automationUnauthorized();
+    }
+  }
 
   switch (tipo) {
     case "send_email": {
@@ -92,7 +194,15 @@ async function executeAction(
           .from(emailTemplates)
           .where(eq(emailTemplates.id, template))
           .limit(1);
-        if (tpl) {
+        const visibleTemplate =
+          execution && tpl
+            ? await findOperationalResource(
+                [tpl],
+                "email-template",
+                execution.owner.actor,
+              )
+            : tpl;
+        if (visibleTemplate) {
           let toEmail = "";
           if (destinatario === "propietario" && context.oportunidadId) {
             const [opp] = await db
@@ -102,11 +212,22 @@ async function executeAction(
               .limit(1);
             if (opp?.propietarioId) {
               const [user] = await db
-                .select({ email: users.email, name: users.name })
+                .select({
+                  email: users.email,
+                  name: users.name,
+                  activo: users.activo,
+                  tenantId: users.tenantId,
+                })
                 .from(users)
                 .where(eq(users.id, opp.propietarioId))
                 .limit(1);
-              toEmail = user?.email || "";
+              if (
+                !execution ||
+                (user?.activo &&
+                  user.tenantId === execution.owner.actor.tenantId)
+              ) {
+                toEmail = user?.email || "";
+              }
             }
           } else if (destinatario === "contacto" && context.oportunidadId) {
             const [opp] = await db
@@ -116,11 +237,36 @@ async function executeAction(
               .limit(1);
             if (opp?.contactoId) {
               const [contacto] = await db
-                .select({ email: contactos.email })
+                .select({
+                  email: contactos.email,
+                  tenantId: contactos.tenantId,
+                })
                 .from(contactos)
                 .where(eq(contactos.id, opp.contactoId))
                 .limit(1);
-              toEmail = contacto?.email || "";
+              let contactAllowed = true;
+              if (execution && contacto) {
+                const allowed = await filterMailingContacts(
+                  execution.owner.actor,
+                  [{ tenantId: contacto.tenantId }],
+                );
+                const [subscription] = await db
+                  .select({ id: emailSubscriptions.id })
+                  .from(emailSubscriptions)
+                  .where(
+                    and(
+                      eq(emailSubscriptions.contactoId, opp.contactoId!),
+                      eq(
+                        emailSubscriptions.tenantId,
+                        execution.owner.actor.tenantId,
+                      ),
+                      eq(emailSubscriptions.estado, "confirmado"),
+                    ),
+                  )
+                  .limit(1);
+                contactAllowed = allowed.length > 0 && !!subscription;
+              }
+              if (contactAllowed) toEmail = contacto?.email || "";
             }
           }
 
@@ -152,6 +298,13 @@ async function executeAction(
       const { titulo, descripcion, asignadoA, prioridad, vencimientoDias } =
         params;
       if (context.oportunidadId) {
+        const asignadoId = asignadoA || context.userId;
+        if (
+          execution &&
+          !(await canAssignOwner(pool, execution.owner.actor, asignadoId))
+        ) {
+          throw automationUnauthorized();
+        }
         const vencimiento = vencimientoDias
           ? new Date(Date.now() + vencimientoDias * 24 * 60 * 60 * 1000)
           : undefined;
@@ -163,7 +316,7 @@ async function executeAction(
           vencimiento,
           entityType: "oportunidad",
           entityId: context.oportunidadId,
-          asignadoId: asignadoA || context.userId,
+          asignadoId,
           creadoPor: context.userId,
         });
         // Also log activity for audit trail
@@ -277,8 +430,20 @@ export async function processAutomatizaciones(
   );
 
   for (const auto of autos) {
+    const actionContext: TriggerContext = isAuthScopeV2Enabled()
+      ? { ...context, automatizacionId: auto.id }
+      : context;
+    if (isAuthScopeV2Enabled()) {
+      try {
+        // No se evalúan condiciones ni se encola nada sin los tres requisitos:
+        // trigger activo, dueño operativo y target visible para ambos.
+        await resolveAutomationExecution(actionContext);
+      } catch {
+        continue;
+      }
+    }
     const conditions = auto.condiciones as Condition[];
-    const matches = evaluateConditions(conditions, context);
+    const matches = evaluateConditions(conditions, actionContext);
     console.log(
       "[AUTOMATIZACIONES] Automation",
       auto.nombre,
@@ -291,7 +456,7 @@ export async function processAutomatizaciones(
         if (action.tipo && action.delay) {
           // Persistir en BullMQ: sobrevive reinicios, con reintentos
           try {
-            await scheduleAction(action, context, Number(action.delay));
+            await scheduleAction(action, actionContext, Number(action.delay));
             console.log(
               "[AUTOMATIZACIONES] Queued delayed action:",
               action.tipo,
@@ -304,13 +469,13 @@ export async function processAutomatizaciones(
               (err as Error)?.message || err,
             );
             setTimeout(
-              () => executeAction(action, context),
+              () => executeAction(action, actionContext),
               action.delay * 1000,
             );
           }
         } else {
           console.log("[AUTOMATIZACIONES] Executing action:", action.tipo);
-          await executeAction(action, context);
+          await executeAction(action, actionContext);
         }
       }
     }

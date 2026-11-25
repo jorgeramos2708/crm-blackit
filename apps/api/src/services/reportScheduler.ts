@@ -1,7 +1,13 @@
-import { db } from "../db/index.js";
+import { db, pool } from "../db/index.js";
 import { reportSchedules, users } from "../db/schema.js";
 import { eq, and, lte, isNotNull } from "drizzle-orm";
 import { ReportsService } from "./reports.js";
+import {
+  isAuthScopeV2Enabled,
+  resolveVisibilityScope,
+  type AuthenticatedScopeActor,
+  type VisibilityScope,
+} from "./scope.js";
 import { sendEmail } from "./email.js";
 import parser from "cron-parser";
 const CronExpressionParser = parser;
@@ -172,70 +178,121 @@ export class ReportSchedulerService {
     }
   }
 
+  private static async resolveExecutionContext(
+    schedule: ReportScheduleData,
+  ): Promise<{
+    actor?: AuthenticatedScopeActor;
+    scope?: VisibilityScope;
+  }> {
+    if (!isAuthScopeV2Enabled()) return {};
+    const [row] = await db
+      .select({
+        id: users.id,
+        role: users.role,
+        tenantId: users.tenantId,
+        activo: users.activo,
+      })
+      .from(users)
+      .where(eq(users.id, schedule.userId))
+      .limit(1);
+    if (!row || !row.activo || row.tenantId !== schedule.tenantId) {
+      await db
+        .update(reportSchedules)
+        .set({ enabled: false, nextRunAt: null, updatedAt: new Date() })
+        .where(eq(reportSchedules.id, schedule.id));
+      throw new Error("Schedule sin actor activo en el tenant autorizado");
+    }
+    const actor = { id: row.id, role: row.role, tenantId: row.tenantId! };
+    return { actor, scope: await resolveVisibilityScope(pool, actor) };
+  }
+
+  private static async generateScopedData(
+    schedule: ReportScheduleData,
+    scope?: VisibilityScope,
+  ): Promise<any> {
+    switch (schedule.reportType) {
+      case "funnel":
+        return ReportsService.getFunnelMetrics(
+          schedule.tenantId,
+          schedule.config,
+          scope,
+        );
+      case "velocity":
+        return ReportsService.getVelocity(
+          schedule.tenantId,
+          schedule.config,
+          scope,
+        );
+      case "forecast":
+        return ReportsService.getForecast(
+          schedule.tenantId,
+          schedule.config,
+          scope,
+        );
+      case "rep-performance":
+        return ReportsService.getRepPerformance(
+          schedule.tenantId,
+          schedule.config,
+          scope,
+        );
+      case "cohort-retention":
+        return ReportsService.getCohortRetention(
+          schedule.tenantId,
+          schedule.config,
+          scope,
+        );
+      default:
+        throw new Error(`Unknown report type: ${schedule.reportType}`);
+    }
+  }
+
+  private static async renderAttachment(
+    schedule: ReportScheduleData,
+    reportData: any,
+  ) {
+    const base = `${schedule.name.replace(/\s+/g, "_")}_${new Date().toISOString().split("T")[0]}`;
+    if (schedule.format === "pdf") {
+      return {
+        fileBuffer: await this.generatePDF(schedule, reportData),
+        filename: `${base}.pdf`,
+      };
+    }
+    if (schedule.format === "excel") {
+      return {
+        fileBuffer: await this.generateExcel(schedule, reportData),
+        filename: `${base}.xlsx`,
+      };
+    }
+    return {
+      fileBuffer: Buffer.from(JSON.stringify(reportData, null, 2), "utf-8"),
+      filename: `${base}.json`,
+    };
+  }
+
   static async executeSchedule(schedule: ReportScheduleData) {
     try {
-      // Generate report
-      let reportData: any;
-      switch (schedule.reportType) {
-        case "funnel":
-          reportData = await ReportsService.getFunnelMetrics(
-            schedule.tenantId,
-            schedule.config,
-          );
-          break;
-        case "velocity":
-          reportData = await ReportsService.getVelocity(
-            schedule.tenantId,
-            schedule.config,
-          );
-          break;
-        case "forecast":
-          reportData = await ReportsService.getForecast(
-            schedule.tenantId,
-            schedule.config,
-          );
-          break;
-        case "rep-performance":
-          reportData = await ReportsService.getRepPerformance(
-            schedule.tenantId,
-            schedule.config,
-          );
-          break;
-        case "cohort-retention":
-          reportData = await ReportsService.getCohortRetention(
-            schedule.tenantId,
-            schedule.config,
-          );
-          break;
-        default:
-          throw new Error(`Unknown report type: ${schedule.reportType}`);
-      }
+      let execution = await this.resolveExecutionContext(schedule);
+      let reportData = await this.generateScopedData(schedule, execution.scope);
+      let attachment = await this.renderAttachment(schedule, reportData);
 
-      // Generate file
-      let fileBuffer: Buffer;
-      let filename: string;
-      if (schedule.format === "pdf") {
-        fileBuffer = await this.generatePDF(schedule, reportData);
-        filename = `${schedule.name.replace(/\s+/g, "_")}_${new Date().toISOString().split("T")[0]}.pdf`;
-      } else if (schedule.format === "excel") {
-        fileBuffer = await this.generateExcel(schedule, reportData);
-        filename = `${schedule.name.replace(/\s+/g, "_")}_${new Date().toISOString().split("T")[0]}.xlsx`;
-      } else {
-        fileBuffer = Buffer.from(JSON.stringify(reportData, null, 2), "utf-8");
-        filename = `${schedule.name.replace(/\s+/g, "_")}_${new Date().toISOString().split("T")[0]}.json`;
-      }
-
-      // Send email
       if (schedule.recipients && schedule.recipients.length > 0) {
-        await this.sendReportEmail(schedule, filename, fileBuffer);
+        // Rol/jerarquía/estado pueden cambiar durante la generación: nunca se
+        // adjunta el buffer anterior sin recalcularlo con el alcance actual.
+        execution = await this.resolveExecutionContext(schedule);
+        reportData = await this.generateScopedData(schedule, execution.scope);
+        attachment = await this.renderAttachment(schedule, reportData);
+        await this.sendReportEmail(
+          schedule,
+          attachment.filename,
+          attachment.fileBuffer,
+          execution.actor,
+        );
       }
 
-      // Update schedule
       const interval = CronExpressionParser.parse(schedule.cron, {
         tz: schedule.timezone,
       });
       const nextRun = interval.next().toDate();
-
       await db
         .update(reportSchedules)
         .set({
@@ -246,8 +303,12 @@ export class ReportSchedulerService {
         .where(eq(reportSchedules.id, schedule.id));
     } catch (error) {
       console.error(`Error executing scheduled report ${schedule.id}:`, error);
-      // Still schedule next run even if this one failed
-      await this.scheduleNextRun(schedule.id);
+      const [current] = await db
+        .select({ enabled: reportSchedules.enabled })
+        .from(reportSchedules)
+        .where(eq(reportSchedules.id, schedule.id))
+        .limit(1);
+      if (current?.enabled) await this.scheduleNextRun(schedule.id);
     }
   }
 
@@ -549,16 +610,28 @@ export class ReportSchedulerService {
     schedule: ReportScheduleData,
     filename: string,
     fileBuffer: Buffer,
+    executionActor?: AuthenticatedScopeActor,
   ) {
-    const [user] = await db
-      .select({ email: users.email, name: users.name })
-      .from(users)
-      .where(eq(users.id, schedule.userId))
-      .limit(1);
+    let userName: string | undefined;
+    if (executionActor) {
+      const [actor] = await db
+        .select({ name: users.name })
+        .from(users)
+        .where(eq(users.id, executionActor.id))
+        .limit(1);
+      userName = actor?.name;
+    } else {
+      const [user] = await db
+        .select({ name: users.name })
+        .from(users)
+        .where(eq(users.id, schedule.userId))
+        .limit(1);
+      userName = user?.name;
+    }
 
     const subject = `📊 ${schedule.name} — ${new Date().toLocaleDateString()}`;
     const html = `
-      <p>Hola ${user?.name || "usuario"},</p>
+      <p>Hola ${userName || "usuario"},</p>
       <p>Adjunto encontrarás el reporte programado <strong>${schedule.name}</strong>.</p>
       <p>Tipo: ${schedule.reportType}<br>
       Formato: ${schedule.format.toUpperCase()}<br>

@@ -5,8 +5,6 @@ import {
   microsoftGraphSubscriptions,
   apiTokens,
   archivos,
-  emailCampaigns,
-  emailTemplates,
   emailTracking,
   tareas,
   contactos,
@@ -20,17 +18,18 @@ import {
   getUserGraphClient,
   renewUserSubscription,
 } from "./services/microsoftGraph.js";
-import {
-  logActivity,
-  executeAction,
-  renderTemplate,
-} from "./services/automatizaciones.js";
+import { logActivity, executeAction } from "./services/automatizaciones.js";
 import { sendEmail } from "./services/email.js";
 import { emitEvent } from "./services/webhooks.js";
 import { QUEUES, createWorker, closeQueues } from "./services/queues.js";
 import { processInboundEmail } from "./services/emailInbound.js";
-import { processSequenceStep } from "./services/emailSequences.js";
+import {
+  processCampaignJob,
+  processSequenceJob,
+  processTaskDueJob,
+} from "./services/jobProcessors.js";
 import { ReportSchedulerService } from "./services/reportScheduler.js";
+import { shouldRunLegacyWorkerLoops } from "./services/workerPolicy.js";
 import os from "os";
 
 const STREAM = "graph:notifications";
@@ -235,91 +234,22 @@ async function startBullWorkers() {
     await executeAction(action, context);
   });
 
-  // Envío de campaña programada
+  // Los processors revalidan actor/tenant y consultan sólo el alcance actual.
   createWorker(QUEUES.CAMPAIGN, async (job) => {
-    const { campaignId } = job.data as any;
-    console.log(`BullMQ campaign send ${campaignId}`);
-    const [campaign] = await db
-      .select()
-      .from(emailCampaigns)
-      .where(eq(emailCampaigns.id, campaignId))
-      .limit(1);
-    if (!campaign) throw new Error(`Campaña ${campaignId} no encontrada`);
-    if (campaign.estado === "enviada") return;
-    if (!campaign.templateId) throw new Error("Campaña sin plantilla");
-
-    const [tpl] = await db
-      .select()
-      .from(emailTemplates)
-      .where(eq(emailTemplates.id, campaign.templateId))
-      .limit(1);
-    if (!tpl) throw new Error("Plantilla no encontrada");
-
-    const contacts = await db.select().from(contactos);
-    let sent = 0;
-    for (const contact of contacts) {
-      if (!contact.email) continue;
-      const html = renderTemplate(tpl.contenidoHtml, {
-        nombre: contact.nombre,
-        email: contact.email,
-      });
-      const text = renderTemplate(tpl.contenidoTexto || "", {
-        nombre: contact.nombre,
-        email: contact.email,
-      });
-      await sendEmail({
-        to: contact.email,
-        subject: campaign.asunto,
-        html,
-        text,
-        from: `"${campaign.remitenteNombre}" <${campaign.remitenteEmail}>`,
-        campaignId: campaign.id,
-        contactoId: contact.id,
-      });
-      await logActivity(
-        "email_sent",
-        `Email campaña: ${campaign.nombre}`,
-        "contacto",
-        contact.id,
-        undefined,
-        { campaignId: campaign.id, template: tpl.nombre, to: contact.email },
-      );
-      sent++;
-    }
-    await db
-      .update(emailCampaigns)
-      .set({ estado: "enviada", enviadaEn: new Date(), updatedAt: new Date() })
-      .where(eq(emailCampaigns.id, campaign.id));
-    console.log(`Campaña ${campaign.nombre}: ${sent} enviados`);
+    console.log(`BullMQ campaign send ${(job.data as any).campaignId}`);
+    await processCampaignJob(job.data as any);
   });
 
-  // Tarea por vencerse → activity de recordatorio
   createWorker(QUEUES.TASK_DUE, async (job) => {
-    const { taskId } = job.data as any;
-    const [t] = await db
-      .select()
-      .from(tareas)
-      .where(eq(tareas.id, taskId))
-      .limit(1);
-    if (!t || t.estado === "completada" || t.estado === "cancelada") return;
-    await logActivity(
-      "task_due",
-      `Tarea por vencer: ${t.titulo}`,
-      t.entityType || "tarea",
-      t.entityId || t.id,
-      t.asignadoId || undefined,
-      { prioridad: t.prioridad, vencimiento: t.vencimiento },
-    );
-    console.log(`Recordatorio tarea ${t.titulo}`);
+    await processTaskDueJob(job.data as any);
   });
 
-  // Paso de secuencia de emails (scheduleSequenceStep encola { enrollmentId })
   createWorker(QUEUES.SEQUENCE, async (job) => {
     const { enrollmentId, sequenceId, stepIndex } = job.data as any;
     console.log(
       `BullMQ sequence step ${sequenceId}/${enrollmentId}#${stepIndex}`,
     );
-    await processSequenceStep(enrollmentId);
+    await processSequenceJob(job.data as any);
   });
 
   console.log("BullMQ workers activos (action, campaign, task-due, sequence)");
@@ -516,11 +446,17 @@ async function main() {
   console.log(
     `?? Worker ${CONSUMER} iniciado (consume + renovador + limpieza + alertas + bullmq + reportes)`,
   );
-  // Renovación inicial al arrancar (sin bloquear el consumo)
-  renewLoop();
-  cleanupLoop();
-  stalledLoop();
-  await consumeLoop();
+  if (shouldRunLegacyWorkerLoops()) {
+    // Renovación inicial al arrancar (sin bloquear el consumo)
+    renewLoop();
+    cleanupLoop();
+    stalledLoop();
+    await consumeLoop();
+  } else {
+    console.log(
+      "🔒 Graph consume/renew, stalled y cleanup deshabilitados: no tienen actor de ejecución V2",
+    );
+  }
 }
 
 process.on("SIGTERM", async () => {

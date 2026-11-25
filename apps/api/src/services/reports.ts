@@ -7,7 +7,11 @@ import {
   mvCohortRetention,
   reportSchedules,
 } from "../db/schema.js";
-import { eq, and, gte, lte, desc, asc } from "drizzle-orm";
+import { eq, and, gte, lte, desc, asc, inArray, sql } from "drizzle-orm";
+import {
+  buildOwnerVisibilityCondition,
+  type VisibilityScope,
+} from "./scope.js";
 import parser from "cron-parser";
 const CronExpressionParser = parser;
 
@@ -115,12 +119,61 @@ export interface CohortAgg {
   periods: Record<number, { retained: number; rate: number }>;
 }
 
+function scopedUserCondition(column: any, scope?: VisibilityScope) {
+  if (!scope || scope.ownerIds === null) return undefined;
+  if (scope.ownerIds.length === 0) return sql`false`;
+  return inArray(column, scope.ownerIds);
+}
+
 export class ReportsService {
   static async getFunnelMetrics(
     tenantId: string,
     options: { pipelineId?: string; period?: string } = {},
+    scope?: VisibilityScope,
   ) {
     const { pipelineId, period = "30d" } = options;
+    if (scope) {
+      if (scope.tenantId !== tenantId) return { stages: [], summary: null };
+      const days = Number.parseInt(period, 10) || 30;
+      const periodEnd = new Date();
+      const periodStart = new Date(periodEnd.getTime() - days * 86_400_000);
+      const visibility = buildOwnerVisibilityCondition(
+        sql`o.propietario_id`,
+        scope,
+      );
+      const result = await db.execute(sql`
+        SELECT s.id AS "stageId", s.nombre AS "stageName", s.orden AS "stageOrder",
+               count(o.id)::int AS "entered", 0::int AS "exited",
+               0::numeric AS "conversionRate",
+               coalesce(avg(extract(epoch FROM (now() - o.created_at)) / 86400.0), 0) AS "avgDaysInStage"
+        FROM public.oportunidades o
+        JOIN public.pipeline_stages s ON s.id = o.stage_id
+        WHERE o.created_at >= ${periodStart}
+          AND ${and(visibility, pipelineId ? sql`o.pipeline_id = ${pipelineId}` : undefined)}
+        GROUP BY s.id, s.nombre, s.orden
+        ORDER BY s.orden ASC
+      `);
+      const stages = result.rows.map((row: any) => ({
+        stageId: row.stageId,
+        stageName: row.stageName,
+        stageOrder: Number(row.stageOrder),
+        entered: Number(row.entered || 0),
+        exited: Number(row.exited || 0),
+        conversionRate: Number(row.conversionRate || 0),
+        avgDaysInStage: Number(row.avgDaysInStage || 0),
+      }));
+      const totalEntered = stages.reduce((sum, row) => sum + row.entered, 0);
+      return {
+        stages,
+        summary: {
+          periodStart,
+          periodEnd,
+          totalEntered,
+          totalExited: 0,
+          overallConversion: 0,
+        },
+      };
+    }
     const conditions = [eq(mvFunnelMetrics.tenantId, tenantId)];
     if (pipelineId) conditions.push(eq(mvFunnelMetrics.pipelineId, pipelineId));
 
@@ -181,8 +234,10 @@ export class ReportsService {
   static async getVelocity(
     tenantId: string,
     options: { period?: string } = {},
+    scope?: VisibilityScope,
   ) {
     const { period = "12w" } = options;
+    if (scope && scope.tenantId !== tenantId) return { weekly: [], reps: [] };
     const weeks = period === "52w" ? 52 : 12;
     const startDate = new Date();
     startDate.setDate(startDate.getDate() - weeks * 7);
@@ -191,7 +246,11 @@ export class ReportsService {
       .select()
       .from(mvVelocity)
       .where(
-        and(eq(mvVelocity.tenantId, tenantId), gte(mvVelocity.week, startDate)),
+        and(
+          eq(mvVelocity.tenantId, tenantId),
+          gte(mvVelocity.week, startDate),
+          scopedUserCondition(mvVelocity.userId, scope),
+        ),
       )
       .orderBy(asc(mvVelocity.week));
 
@@ -264,8 +323,10 @@ export class ReportsService {
   static async getForecast(
     tenantId: string,
     options: { period?: string } = {},
+    scope?: VisibilityScope,
   ) {
     const { period = "6m" } = options;
+    if (scope && scope.tenantId !== tenantId) return { monthly: [], reps: [] };
     const startDate = new Date();
     startDate.setMonth(startDate.getMonth() - 1);
 
@@ -276,6 +337,7 @@ export class ReportsService {
         and(
           eq(mvForecast.tenantId, tenantId),
           gte(mvForecast.month, startDate),
+          scopedUserCondition(mvForecast.userId, scope),
         ),
       )
       .orderBy(asc(mvForecast.month));
@@ -339,8 +401,10 @@ export class ReportsService {
   static async getRepPerformance(
     tenantId: string,
     options: { period?: string } = {},
+    scope?: VisibilityScope,
   ) {
     const { period = "4w" } = options;
+    if (scope && scope.tenantId !== tenantId) return [];
     const weeks = period === "12w" ? 12 : 4;
     const startDate = new Date();
     startDate.setDate(startDate.getDate() - weeks * 7);
@@ -354,6 +418,7 @@ export class ReportsService {
           eq(mvRepPerformance.tenantId, tenantId),
           gte(mvRepPerformance.periodStart, startDate),
           lte(mvRepPerformance.periodEnd, endDate),
+          scopedUserCondition(mvRepPerformance.userId, scope),
         ),
       )
       .orderBy(desc(mvRepPerformance.revenueWon));
@@ -377,8 +442,13 @@ export class ReportsService {
   static async getCohortRetention(
     tenantId: string,
     options: { months?: number } = {},
+    scope?: VisibilityScope,
   ) {
     const { months = 12 } = options;
+    // Los contactos aún no tienen owner (T007): solo Admin puede agregarlos.
+    if (scope && (!scope.includeUnassigned || scope.tenantId !== tenantId)) {
+      return [];
+    }
 
     const data = await db
       .select()
