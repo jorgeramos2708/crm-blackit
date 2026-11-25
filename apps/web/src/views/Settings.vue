@@ -1,7 +1,11 @@
 <template>
   <div class="p-6 max-w-4xl" data-testid="settings-form">
     <header class="mb-6">
-      <h1 class="text-2xl font-bold tracking-tight text-zinc-900 dark:text-zinc-100">Configuración</h1>
+      <h1
+        class="text-2xl font-bold tracking-tight text-zinc-900 dark:text-zinc-100"
+      >
+        Configuración
+      </h1>
       <p class="text-sm text-zinc-500">Conexiones e integraciones del CRM</p>
     </header>
 
@@ -17,11 +21,8 @@
       {{ banner }}
     </div>
 
-    <!-- Administración (admin) -->
-    <div
-      v-if="authStore.user?.role === 'admin'"
-      class="panel-flat mb-3 overflow-hidden"
-    >
+    <!-- Administración de usuarios; equipos sigue siendo Admin/SuperAdmin -->
+    <div v-if="canManageUsers" class="panel-flat mb-3 overflow-hidden">
       <button
         @click="adminOpen = !adminOpen"
         class="flex w-full items-center gap-3 p-5 text-left"
@@ -49,9 +50,8 @@
         </svg>
       </button>
       <div v-show="adminOpen" class="px-5 pb-5 space-y-3">
-        <!-- Usuarios y permisos (admin) -->
+        <!-- Usuarios y jerarquía -->
         <div
-          v-if="authStore.user?.role === 'admin'"
           class="rounded-xl border border-zinc-200 dark:border-zinc-700 overflow-hidden"
         >
           <button
@@ -62,7 +62,7 @@
             <span class="flex-1">
               <span class="block font-semibold">Usuarios</span>
               <span class="block text-xs text-zinc-500"
-                >Cuentas y permisos de lectura, escritura y borrado</span
+                >Perfiles, jefe directo y permisos</span
               >
             </span>
             <svg
@@ -81,105 +81,12 @@
             </svg>
           </button>
           <div v-show="acordeon === 'usuarios'" class="px-5 pb-5">
-            <div class="flex items-center justify-end mb-4">
-              <Btn variant="icon" @click="openUserModal(null)">+</Btn>
-            </div>
-            <ul class="divide-y divide-zinc-200 dark:divide-zinc-700 mb-4">
-              <li v-for="u in usuarios" :key="u.id" class="py-3">
-                <div class="flex items-center justify-between">
-                  <div class="text-sm">
-                    <span class="font-medium">{{ u.name }}</span>
-                    <span class="text-zinc-500">
-                      · {{ u.email }} · {{ u.role
-                      }}{{ u.activo ? "" : " · inactivo" }}</span
-                    >
-                  </div>
-                  <div class="flex gap-1 text-xs items-center">
-                    <Btn variant="link" @click="editarPermisos(u)"
-                      >Permisos</Btn
-                    >
-                    <Btn
-                      variant="ghost"
-                      title="Editar"
-                      aria-label="Editar"
-                      @click="openUserModal(u)"
-                    >
-                      <Icon name="editar" class="h-4 w-4" />
-                    </Btn>
-                    <Btn
-                      variant="ghost"
-                      class="text-red-600 hover:bg-red-50 dark:hover:bg-red-900/20"
-                      title="Eliminar"
-                      aria-label="Eliminar"
-                      @click="borrarUsuario(u)"
-                    >
-                      <Icon name="eliminar" class="h-4 w-4" />
-                    </Btn>
-                  </div>
-                </div>
-                <div
-                  v-if="permUser?.id === u.id"
-                  class="mt-3 rounded-xl bg-zinc-50 dark:bg-zinc-900/50 p-3"
-                >
-                  <div
-                    class="grid grid-cols-[1fr_repeat(3,auto)] gap-x-4 gap-y-1.5 items-center text-sm"
-                  >
-                    <span class="text-xs uppercase tracking-wide text-zinc-500"
-                      >Módulo</span
-                    >
-                    <span
-                      class="text-xs font-medium text-center w-8"
-                      title="Leer"
-                      >R</span
-                    >
-                    <span
-                      class="text-xs font-medium text-center w-8"
-                      title="Escribir"
-                      >W</span
-                    >
-                    <span
-                      class="text-xs font-medium text-center w-8"
-                      title="Borrar"
-                      >X</span
-                    >
-                    <template v-for="m in modulos" :key="m">
-                      <span>{{ m }}</span>
-                      <input
-                        type="checkbox"
-                        v-model="permMap[m].r"
-                        class="w-4 h-4 justify-self-center"
-                      />
-                      <input
-                        type="checkbox"
-                        v-model="permMap[m].w"
-                        class="w-4 h-4 justify-self-center"
-                      />
-                      <input
-                        type="checkbox"
-                        v-model="permMap[m].x"
-                        class="w-4 h-4 justify-self-center"
-                      />
-                    </template>
-                  </div>
-                  <div class="flex gap-2 mt-3">
-                    <Btn variant="primary" size="sm" @click="guardarPermisos"
-                      >Guardar permisos</Btn
-                    >
-                    <Btn variant="outline" size="sm" @click="permUser = null"
-                      >Cerrar</Btn
-                    >
-                  </div>
-                </div>
-              </li>
-              <li v-if="!usuarios.length" class="py-2 text-sm text-zinc-500">
-                Sin usuarios.
-              </li>
-            </ul>
+            <SettingsUsers :usuarios="usuarios" @reload="fetchUsuarios" />
           </div>
         </div>
         <!-- Equipos (admin) -->
         <div
-          v-if="authStore.user?.role === 'admin'"
+          v-if="isFullAdmin"
           class="rounded-xl border border-zinc-200 dark:border-zinc-700 overflow-hidden"
         >
           <button
@@ -278,10 +185,7 @@
       </div>
     </div>
 
-    <div
-      v-if="authStore.user?.role === 'admin'"
-      class="panel-flat mb-3 overflow-hidden"
-    >
+    <div v-if="isFullAdmin" class="panel-flat mb-3 overflow-hidden">
       <button
         @click="acordeon = acordeon === 'marca' ? '' : 'marca'"
         class="flex w-full items-center gap-3 p-5 text-left"
@@ -482,7 +386,11 @@
             </div>
           </div>
           <div class="flex items-center gap-2">
-            <Btn type="submit" :disabled="saving || !marcaCargada" :loading="saving">
+            <Btn
+              type="submit"
+              :disabled="saving || !marcaCargada"
+              :loading="saving"
+            >
               {{ saving ? "Guardando..." : "Guardar" }}
             </Btn>
             <Btn type="button" variant="outline" @click="showPreview = true">
@@ -655,10 +563,7 @@
     </div>
 
     <!-- Config Google global (admin) -->
-    <div
-      v-if="authStore.user?.role === 'admin'"
-      class="panel-flat mb-3 overflow-hidden"
-    >
+    <div v-if="isFullAdmin" class="panel-flat mb-3 overflow-hidden">
       <button
         @click="acordeon = acordeon === 'credenciales' ? '' : 'credenciales'"
         class="flex w-full items-center gap-3 p-5 text-left"
@@ -757,15 +662,21 @@
               }}</span>
             </div>
           </form>
-          <div class="mt-4 rounded-lg bg-zinc-50 dark:bg-zinc-800 p-3 text-xs text-zinc-600 dark:text-zinc-400">
-            <p class="font-medium mb-1">URIs a registrar en Google Cloud (las dos):</p>
+          <div
+            class="mt-4 rounded-lg bg-zinc-50 dark:bg-zinc-800 p-3 text-xs text-zinc-600 dark:text-zinc-400"
+          >
+            <p class="font-medium mb-1">
+              URIs a registrar en Google Cloud (las dos):
+            </p>
             <p class="font-mono break-all">{{ ssoCallbacks.googleConnect }}</p>
             <p class="font-mono break-all">{{ ssoCallbacks.googleLogin }}</p>
           </div>
         </div>
 
         <div class="rounded-xl border border-zinc-200 dark:border-zinc-700 p-4">
-          <h2 class="font-semibold mb-3 text-base">Credencial Microsoft global</h2>
+          <h2 class="font-semibold mb-3 text-base">
+            Credencial Microsoft global
+          </h2>
           <div class="text-sm text-zinc-500 mb-4 space-y-1">
             <p class="font-medium text-zinc-600 dark:text-zinc-400">
               Cómo obtener el Client ID y el Secret:
@@ -847,7 +758,9 @@
               }}</span>
             </div>
           </form>
-          <div class="mt-4 rounded-lg bg-zinc-50 dark:bg-zinc-800 p-3 text-xs text-zinc-600 dark:text-zinc-400">
+          <div
+            class="mt-4 rounded-lg bg-zinc-50 dark:bg-zinc-800 p-3 text-xs text-zinc-600 dark:text-zinc-400"
+          >
             <p class="font-medium mb-1">URIs a registrar en Entra (las dos):</p>
             <p class="font-mono break-all">{{ ssoCallbacks.msConnect }}</p>
             <p class="font-mono break-all">{{ ssoCallbacks.msLogin }}</p>
@@ -855,64 +768,6 @@
         </div>
       </div>
     </div>
-
-    <!-- Modal usuario -->
-    <Modal :open="showUserModal" @close="showUserModal = false">
-      <template #title>
-        <h2 class="text-xl font-bold mb-4">
-          {{ editingUser ? "Editar Usuario" : "Nuevo Usuario" }}
-        </h2>
-      </template>
-      <form @submit.prevent="guardarUsuario" class="space-y-4">
-        <Field label="Nombre" required>
-          <Input v-model="userForm.name" type="text" required class="w-full" />
-        </Field>
-        <Field label="Email" required>
-          <Input
-            v-model="userForm.email"
-            type="email"
-            required
-            :disabled="!!editingUser"
-            class="w-full"
-          />
-        </Field>
-        <div>
-          <label class="block text-sm mb-1">{{
-            editingUser ? "Nueva contraseña (vacío = mantener)" : "Contraseña *"
-          }}</label>
-          <Input
-            v-model="userForm.password"
-            type="password"
-            :required="!editingUser"
-            autocomplete="new-password"
-            class="w-full"
-          />
-        </div>
-        <div class="grid grid-cols-2 gap-3">
-          <Field label="Rol">
-            <Select v-model="userForm.role" class="w-full">
-              <option value="user">Usuario</option>
-              <option value="admin">Admin</option>
-            </Select>
-          </Field>
-          <label class="flex items-center gap-2 text-sm pt-6 cursor-pointer"
-            ><input type="checkbox" v-model="userForm.activo" class="w-4 h-4" />
-            Activo</label
-          >
-        </div>
-        <div class="flex gap-2 pt-2">
-          <Btn
-            type="button"
-            variant="outline"
-            class="flex-1"
-            @click="showUserModal = false"
-          >
-            Cancelar
-          </Btn>
-          <Btn type="submit" variant="primary" class="flex-1"> Guardar </Btn>
-        </div>
-      </form>
-    </Modal>
 
     <!-- Integraciones -->
     <div class="panel-flat mb-3 overflow-hidden">
@@ -1000,7 +855,7 @@
         </div>
 
         <div
-          v-if="authStore.user?.role === 'admin'"
+          v-if="isFullAdmin"
           class="rounded-xl border border-zinc-200 dark:border-zinc-700 p-4"
         >
           <h3 class="font-semibold mb-1">Webhooks salientes</h3>
@@ -1104,10 +959,16 @@ import Btn from "../components/Btn.vue";
 import Field from "../components/Field.vue";
 import Input from "../components/Input.vue";
 import Select from "../components/Select.vue";
-import Modal from "../components/Modal.vue";
+import SettingsUsers from "../components/settings/SettingsUsers.vue";
+import {
+  canManageUsers as roleCanManageUsers,
+  isFullAdmin as roleIsFullAdmin,
+} from "../utils/userManagement";
 
 const authStore = useAuthStore();
 const route = useRoute();
+const canManageUsers = computed(() => roleCanManageUsers(authStore.user));
+const isFullAdmin = computed(() => roleIsFullAdmin(authStore.user));
 
 const acordeon = ref("conexiones");
 const adminOpen = ref(true);
@@ -1334,111 +1195,12 @@ const quitarMiembro = async (eq, m) => {
   await fetchEquipos();
 };
 
-const modulos = [
-  "contactos",
-  "empresas",
-  "oportunidades",
-  "productos",
-  "presupuestos",
-  "tareas",
-  "correos",
-  "calendario",
-  "campañas",
-  "plantillas",
-  "listas",
-  "automatizaciones",
-  "actividades",
-  "reportes",
-];
-const showUserModal = ref(false);
-const editingUser = ref(null);
-const userForm = ref({
-  name: "",
-  email: "",
-  password: "",
-  role: "user",
-  activo: true,
-});
-const permUser = ref(null);
-const permMap = ref({});
-
-const emptyPermMap = () =>
-  Object.fromEntries(modulos.map((m) => [m, { r: false, w: false, x: false }]));
-
 const fetchUsuarios = async () => {
   try {
     const { data } = await axios.get("/api/users");
     usuarios.value = data || [];
   } catch {
     usuarios.value = [];
-  }
-};
-
-const openUserModal = (u) => {
-  editingUser.value = u;
-  userForm.value = u
-    ? {
-        name: u.name,
-        email: u.email,
-        password: "",
-        role: u.role,
-        activo: u.activo,
-      }
-    : { name: "", email: "", password: "", role: "user", activo: true };
-  showUserModal.value = true;
-};
-
-const guardarUsuario = async () => {
-  try {
-    if (editingUser.value) {
-      const payload = {
-        name: userForm.value.name,
-        role: userForm.value.role,
-        activo: userForm.value.activo,
-      };
-      if (userForm.value.password) payload.password = userForm.value.password;
-      await axios.put(`/api/users/${editingUser.value.id}`, payload);
-    } else {
-      await axios.post("/api/users", userForm.value);
-    }
-    showUserModal.value = false;
-    await fetchUsuarios();
-  } catch (e) {
-    toast.error(e.response?.data?.error || "Error guardando usuario");
-  }
-};
-
-const borrarUsuario = async (u) => {
-  if (!(await confirmar(`¿Eliminar a ${u.name}?`))) return;
-  try {
-    await axios.delete(`/api/users/${u.id}`);
-    await fetchUsuarios();
-  } catch (e) {
-    toast.error(e.response?.data?.error || "Error eliminando");
-  }
-};
-
-const editarPermisos = async (u) => {
-  permUser.value = u;
-  permMap.value = emptyPermMap();
-  try {
-    const { data } = await axios.get(`/api/users/${u.id}/permisos`);
-    for (const m of modulos) {
-      if (data[m]) permMap.value[m] = { ...data[m] };
-    }
-  } catch {
-    /* */
-  }
-};
-
-const guardarPermisos = async () => {
-  try {
-    await axios.put(`/api/users/${permUser.value.id}/permisos`, {
-      permisos: modulos.map((m) => ({ modulo: m, ...permMap.value[m] })),
-    });
-    permUser.value = null;
-  } catch (e) {
-    toast.error(e.response?.data?.error || "Error guardando permisos");
   }
 };
 
@@ -1672,13 +1434,8 @@ onMounted(async () => {
     marcaCargada.value = true;
     /* */
   }
-  if (authStore.user?.role === "admin") {
-    try {
-      const { data } = await axios.get("/api/users");
-      usuarios.value = data || [];
-    } catch {
-      /* */
-    }
+  if (canManageUsers.value) await fetchUsuarios();
+  if (isFullAdmin.value) {
     await fetchEquipos();
     try {
       const { data } = await axios.get("/api/google/config");

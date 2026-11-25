@@ -6,12 +6,6 @@ _Vacío._
 
 ## Ready
 
-### T006 — Usuarios y árbol en Settings
-
-- **Owner:** Leonardo
-- **Aceptación:** altas por rol, jefe, reasignación, árbol y acceso directo protegido; solo opciones autorizadas.
-- **Dependencias:** T004, T005. **Estimación:** M.
-
 ### T007 — Campos y propietario backend
 
 - **Owner:** Donatello
@@ -65,6 +59,13 @@ _Vacío._
 _Vacío._
 
 ## Done
+
+### T006 — Usuarios y árbol en Settings
+
+- **Owner:** Leonardo
+- **Aceptación:** altas por rol, jefe, reasignación, árbol y acceso directo protegido; solo opciones autorizadas.
+- **Dependencias:** T004, T005. **Estimación:** M.
+- **Evidencia:** `tasks/evidence/T006.md`; API 159/159, web 124/124 ejecutadas (3 skips previos), builds API/web y Prettier verdes. Sin despliegue ni E2E vivo por la restricción de reinicio.
 
 ### T005B2 — Alcance en reportes, listas/mailing, schedules y workers
 

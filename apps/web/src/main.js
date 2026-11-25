@@ -21,11 +21,13 @@ const Presupuestos = () => import("./views/Presupuestos.vue");
 const Empresas = () => import("./views/Empresas.vue");
 const Correos = () => import("./views/Correos.vue");
 const Settings = () => import("./views/Settings.vue");
+const SettingsUsers = () => import("./views/SettingsUsers.vue");
 const Reuniones = () => import("./views/Reuniones.vue");
 const AgendarReunion = () => import("./views/AgendarReunion.vue");
 const NotFound = () => import("./views/NotFound.vue");
 import { useAuthStore } from "./stores/auth";
 import { toast } from "./utils/toast";
+import { USER_MANAGER_ROLES } from "./utils/userManagement";
 import axios from "axios";
 import { createThemeProvider } from "./composables/useTheme";
 import autoAnimate from "@formkit/auto-animate";
@@ -101,6 +103,11 @@ const routes = [
   { path: "/empresas", component: Empresas, meta: { requiresAuth: true } },
   { path: "/correos", component: Correos, meta: { requiresAuth: true } },
   { path: "/settings", component: Settings, meta: { requiresAuth: true } },
+  {
+    path: "/settings/users",
+    component: SettingsUsers,
+    meta: { requiresAuth: true, roles: USER_MANAGER_ROLES },
+  },
   { path: "/reuniones", component: Reuniones, meta: { requiresAuth: true } },
   { path: "/agendar/:slug", component: AgendarReunion },
   { path: "/:pathMatch(.*)*", component: NotFound },
@@ -191,6 +198,10 @@ router.beforeEach(async (to, from, next) => {
       next("/");
       return;
     }
+  }
+  if (to.meta.roles && !to.meta.roles.includes(authStore.user?.role)) {
+    next("/");
+    return;
   }
   next();
 });

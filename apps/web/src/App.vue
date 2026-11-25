@@ -32,14 +32,25 @@
             <span
               v-else
               class="flex h-9 w-9 flex-shrink-0 items-center justify-center rounded-xl text-base font-bold"
-              style="background: linear-gradient(135deg, var(--brand), var(--brand-hover)); color: #fff"
+              style="
+                background: linear-gradient(
+                  135deg,
+                  var(--brand),
+                  var(--brand-hover)
+                );
+                color: #fff;
+              "
               >{{ (marca.nombre || "V").charAt(0).toUpperCase() }}</span
             >
             <div v-if="!collapsed" class="min-w-0 flex-1">
-              <p class="sidebar-brand-name truncate text-[15px] font-semibold leading-5">
+              <p
+                class="sidebar-brand-name truncate text-[15px] font-semibold leading-5"
+              >
                 {{ marca.nombre }}
               </p>
-              <p class="sidebar-brand-tag truncate text-xs">Espacio de trabajo</p>
+              <p class="sidebar-brand-tag truncate text-xs">
+                Espacio de trabajo
+              </p>
             </div>
             <Tooltip
               :content="collapsed ? 'Expandir menú' : 'Contraer menú'"
@@ -120,28 +131,28 @@
             <div
               v-show="collapsed || openGroups.includes(group.label)"
               class="nav-acc"
-              :class="{ 'nav-acc-open': collapsed || openGroups.includes(group.label) }"
+              :class="{
+                'nav-acc-open': collapsed || openGroups.includes(group.label),
+              }"
             >
-                <router-link
-                  v-for="item in group.items"
-                  :key="item.to"
-                  :to="item.to"
-                  :title="item.desc || item.name"
-                  class="varko-nav-link mb-0.5"
-                  :class="[
-                    isActive(item.to) ? 'varko-nav-link-active' : '',
-                    collapsed ? 'justify-center px-0' : 'ml-4',
-                  ]"
-                >
-                  <Icon :name="item.icon" class="h-5 w-5" />
-                  <span v-if="!collapsed">{{ item.name }}</span>
-                </router-link>
-              </div>
+              <router-link
+                v-for="item in group.items"
+                :key="item.to"
+                :to="item.to"
+                :title="item.desc || item.name"
+                class="varko-nav-link mb-0.5"
+                :class="[
+                  isActive(item.to) ? 'varko-nav-link-active' : '',
+                  collapsed ? 'justify-center px-0' : 'ml-4',
+                ]"
+              >
+                <Icon :name="item.icon" class="h-5 w-5" />
+                <span v-if="!collapsed">{{ item.name }}</span>
+              </router-link>
+            </div>
           </template>
 
-          <div
-            class="sidebar-divider mx-3 mb-1 mt-3 border-t"
-          ></div>
+          <div class="sidebar-divider mx-3 mb-1 mt-3 border-t"></div>
           <router-link
             to="/settings"
             :title="collapsed ? 'Configuración' : ''"
@@ -153,6 +164,19 @@
           >
             <Icon name="ajustes" class="h-5 w-5" />
             <span v-if="!collapsed">Configuración</span>
+          </router-link>
+          <router-link
+            v-if="canManageUsers"
+            to="/settings/users"
+            :title="collapsed ? 'Usuarios' : ''"
+            class="varko-nav-link"
+            :class="[
+              isActive('/settings/users') ? 'varko-nav-link-active' : '',
+              collapsed ? 'justify-center px-0' : '',
+            ]"
+          >
+            <Icon name="usuarios" class="h-5 w-5" />
+            <span v-if="!collapsed">Usuarios</span>
           </router-link>
         </nav>
       </aside>
@@ -258,11 +282,18 @@
             class="mx-3 mb-1 mt-2 border-t border-zinc-200 dark:border-zinc-700"
           ></div>
           <router-link
-            v-if="authStore.user?.role === 'admin'"
+            v-if="fullAdmin"
             to="/settings"
             @click="mobileMenuOpen = false"
             class="flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm text-zinc-600 dark:text-zinc-400 hover:bg-zinc-100 dark:hover:bg-zinc-700"
             ><Icon name="ajustes" class="h-5 w-5" />Configuración</router-link
+          >
+          <router-link
+            v-if="canManageUsers"
+            to="/settings/users"
+            @click="mobileMenuOpen = false"
+            class="flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm text-zinc-600 dark:text-zinc-400 hover:bg-zinc-100 dark:hover:bg-zinc-700"
+            ><Icon name="usuarios" class="h-5 w-5" />Usuarios</router-link
           >
         </nav>
         <template #footer>
@@ -330,7 +361,11 @@
                 <button
                   @click="toggleTheme"
                   class="rounded-xl p-2 text-zinc-500 hover:bg-zinc-100 dark:hover:bg-zinc-700 hover:text-zinc-800 dark:hover:text-zinc-100"
-                  :aria-label="theme === 'dark' ? 'Cambiar a modo claro' : 'Cambiar a modo oscuro'"
+                  :aria-label="
+                    theme === 'dark'
+                      ? 'Cambiar a modo claro'
+                      : 'Cambiar a modo oscuro'
+                  "
                 >
                   <svg
                     v-if="theme === 'dark'"
@@ -388,10 +423,16 @@
                   {{ theme === "dark" ? "Modo claro" : "Modo oscuro" }}
                 </DropdownMenuItem>
                 <DropdownMenuItem
-                  v-if="authStore.user?.role === 'admin'"
+                  v-if="fullAdmin"
                   @select="router.push('/settings')"
                 >
                   Configuración
+                </DropdownMenuItem>
+                <DropdownMenuItem
+                  v-if="canManageUsers"
+                  @select="router.push('/settings/users')"
+                >
+                  Usuarios
                 </DropdownMenuItem>
                 <DropdownMenuItem danger @select="logout"
                   >Cerrar sesión</DropdownMenuItem
@@ -426,6 +467,10 @@ import { computed, ref, onMounted, onUnmounted, inject } from "vue";
 import { useRouter, useRoute } from "vue-router";
 import { useAuthStore } from "./stores/auth";
 import { marca, loadMarca } from "./utils/marca";
+import {
+  canManageUsers as roleCanManageUsers,
+  isFullAdmin,
+} from "./utils/userManagement";
 import ConfirmDialog from "./components/ConfirmDialog.vue";
 import ToastContainer from "./components/ToastContainer.vue";
 import OfflineIndicator from "./components/OfflineIndicator.vue";
@@ -442,6 +487,8 @@ import { TooltipProvider } from "reka-ui";
 const router = useRouter();
 const route = useRoute();
 const authStore = useAuthStore();
+const canManageUsers = computed(() => roleCanManageUsers(authStore.user));
+const fullAdmin = computed(() => isFullAdmin(authStore.user));
 const mobileMenuOpen = ref(false);
 const collapsed = ref(false);
 const paletteAbierta = ref(false);
@@ -557,27 +604,27 @@ const navGroups = [
         desc: "Eventos de Outlook y Google",
         icon: "calendario",
       },
-{
-  mod: "tareas",
-  to: "/tareas",
-  name: "Tareas",
-  desc: "Pendientes vinculados",
-  icon: "tareas",
-},
-{
-  mod: "actividades",
-  to: "/actividades",
-  name: "Actividades",
-  desc: "Historial de acciones",
-  icon: "actividades",
-},
-{
-  mod: "reuniones",
-  to: "/reuniones",
-  name: "Reuniones",
-  desc: "Programador de citas",
-  icon: "calendario",
-},
+      {
+        mod: "tareas",
+        to: "/tareas",
+        name: "Tareas",
+        desc: "Pendientes vinculados",
+        icon: "tareas",
+      },
+      {
+        mod: "actividades",
+        to: "/actividades",
+        name: "Actividades",
+        desc: "Historial de acciones",
+        icon: "actividades",
+      },
+      {
+        mod: "reuniones",
+        to: "/reuniones",
+        name: "Reuniones",
+        desc: "Programador de citas",
+        icon: "calendario",
+      },
     ],
   },
   {
@@ -627,7 +674,7 @@ const groupActive = (group) => group.items.some((i) => isActive(i.to));
 
 const puedeVer = (mod) => {
   if (!mod) return true;
-  if (authStore.user?.role === "admin") return true;
+  if (fullAdmin.value) return true;
   return !!authStore.user?.permisos?.[mod]?.r;
 };
 
@@ -655,7 +702,7 @@ const paletteCommands = computed(() => {
         to: i.to,
       })),
     ),
-    ...(authStore.user?.role === "admin"
+    ...(fullAdmin.value
       ? [
           {
             id: "ir-settings",
@@ -663,6 +710,17 @@ const paletteCommands = computed(() => {
             group: "Navegar",
             icon: "ajustes",
             to: "/settings",
+          },
+        ]
+      : []),
+    ...(canManageUsers.value
+      ? [
+          {
+            id: "ir-settings-users",
+            label: "Ir a Usuarios",
+            group: "Navegar",
+            icon: "usuarios",
+            to: "/settings/users",
           },
         ]
       : []),
@@ -742,6 +800,7 @@ const pageTitle = computed(() => {
     "/actividades": "Actividades",
     "/reportes": "Reportes",
     "/settings": "Configuración",
+    "/settings/users": "Usuarios",
     "/login": "Iniciar sesión",
   };
   return titles[route.path] || "CRM";

@@ -114,7 +114,9 @@ import {
 import {
   assertActiveSuperadminRemains,
   assertNoSubordinates,
+  getDescendantIds,
   HierarchyError,
+  reassignDirectSubordinates,
   validateManagerAssignment,
 } from "../services/hierarchy.js";
 import { storage, bucketName } from "../services/storage.js";
@@ -2562,20 +2564,39 @@ export async function registerAuthRoutes(app: FastifyInstance) {
       return res.code(404).send({ error: "No encontrado" });
     });
 
-    app.get("/api/users", { preHandler: requireRole("admin") }, async () => {
-      return db
-        .select({
-          id: users.id,
-          email: users.email,
-          name: users.name,
-          role: users.role,
-          activo: users.activo,
-          managerId: users.managerId,
-          createdAt: users.createdAt,
-        })
-        .from(users)
-        .orderBy(desc(users.createdAt));
-    });
+    app.get(
+      "/api/users",
+      { preHandler: requireRole("admin", "gerencial") },
+      async (req) => {
+        const actor = operationalActor(req);
+        if (!actor.tenantId) return [];
+        const visibleIds =
+          actor.role === "gerencial"
+            ? [
+                actor.id,
+                ...(await getDescendantIds(pool, actor.id, actor.tenantId)),
+              ]
+            : null;
+        const tenantCondition = eq(users.tenantId, actor.tenantId);
+        return db
+          .select({
+            id: users.id,
+            email: users.email,
+            name: users.name,
+            role: users.role,
+            activo: users.activo,
+            managerId: users.managerId,
+            createdAt: users.createdAt,
+          })
+          .from(users)
+          .where(
+            visibleIds
+              ? and(tenantCondition, inArray(users.id, visibleIds))
+              : tenantCondition,
+          )
+          .orderBy(desc(users.createdAt));
+      },
+    );
 
     app.get("/api/email-subscriptions", async (req, res) => {
       const { contactoId, listaId, estado } = req.query as {
@@ -2697,7 +2718,10 @@ export async function registerAuthRoutes(app: FastifyInstance) {
       "/api/users/:id",
       { preHandler: requireRole("admin", "gerencial") },
       async (req, res) => {
+        const reassignSubordinatesTo = (req.body as Record<string, any>)
+          ?.reassignSubordinatesTo;
         const body = stripReadonly(req.body as Record<string, any>);
+        delete body.reassignSubordinatesTo;
         delete body.email;
         delete body.passwordHash;
         delete body.tokenVersion;
@@ -2780,11 +2804,27 @@ export async function registerAuthRoutes(app: FastifyInstance) {
               code: "MANAGER_SCOPE_FORBIDDEN",
             });
           }
+          if (
+            req.user!.role === "gerencial" &&
+            reassignSubordinatesTo !== undefined &&
+            reassignSubordinatesTo !== req.user!.id
+          ) {
+            await client.query("ROLLBACK");
+            transactionOpen = false;
+            return res.code(403).send({
+              error: "Gerencial solo reasigna ventas bajo sí mismo",
+              code: "MANAGER_SCOPE_FORBIDDEN",
+            });
+          }
 
           const managerChanged =
             body.managerId !== undefined && body.managerId !== target.managerId;
           if (managerChanged || body.activo === false) {
-            await assertNoSubordinates(client, target.id);
+            await reassignDirectSubordinates(client, {
+              userId: target.id,
+              tenantId,
+              managerId: reassignSubordinatesTo,
+            });
           }
           if (managerChanged) {
             await validateManagerAssignment(client, {

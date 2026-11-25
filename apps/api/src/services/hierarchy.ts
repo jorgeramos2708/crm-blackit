@@ -106,6 +106,51 @@ export async function assertNoSubordinates(
   }
 }
 
+interface SubordinateReassignment {
+  userId: string;
+  tenantId: string;
+  managerId?: string | null;
+}
+
+export async function reassignDirectSubordinates(
+  client: Queryable,
+  reassignment: SubordinateReassignment,
+): Promise<void> {
+  const { userId, tenantId, managerId } = reassignment;
+  const subordinates = await client.query(
+    "SELECT id, tenant_id FROM public.users WHERE manager_id = $1 FOR UPDATE",
+    [userId],
+  );
+  if (!subordinates.rowCount) return;
+  if (
+    subordinates.rows.some(
+      (subordinate: { tenant_id: string | null }) =>
+        subordinate.tenant_id !== tenantId,
+    )
+  ) {
+    throw new HierarchyError(
+      "MANAGER_TENANT_MISMATCH",
+      "La jerarquía existente cruza tenants y requiere corrección previa",
+    );
+  }
+  if (!managerId) {
+    throw new HierarchyError(
+      "SUBORDINATES_REASSIGN_REQUIRED",
+      "Reasigna los subordinados antes de mover, desactivar o eliminar al jefe",
+    );
+  }
+
+  // La validación del nuevo ancestro cubre tenant, estado, autojefatura,
+  // profundidad y ciclos antes de tocar cualquier subordinado.
+  await validateManagerAssignment(client, { userId, tenantId, managerId });
+  await client.query(
+    `UPDATE public.users
+     SET manager_id = $1, updated_at = NOW()
+     WHERE manager_id = $2 AND tenant_id = $3`,
+    [managerId, userId, tenantId],
+  );
+}
+
 interface SuperadminMutation {
   userId: string;
   nextRole?: string;

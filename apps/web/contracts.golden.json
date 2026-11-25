@@ -727,6 +727,7 @@
     "/empresas",
     "/correos",
     "/settings",
+    "/settings/users",
     "/reuniones",
     "/agendar/:slug",
     "/:pathMatch(.*)*"
