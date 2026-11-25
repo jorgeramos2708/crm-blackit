@@ -104,6 +104,7 @@
     "GET /api/reuniones/tipos/:id/slots",
     "GET /api/stream",
     "GET /api/tareas",
+    "GET /api/tareas/:id",
     "GET /api/timeline",
     "GET /api/track/click/:trackingId",
     "GET /api/track/open/:trackingId",
@@ -182,7 +183,7 @@
     "PUT /api/users/:id",
     "PUT /api/users/:id/permisos"
   ],
-  "routeCount": 181,
+  "routeCount": 182,
   "schema": {
     "tenants": {
       "exportName": "tenants",

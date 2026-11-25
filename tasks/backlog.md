@@ -2,10 +2,10 @@
 
 ## In Progress
 
-### T005B — Alcance central en canales secundarios
+### T005B2 — Alcance en reportes, listas/mailing, schedules y workers
 - **Owner:** Splinter + Donatello
-- **Aceptación:** tareas, cotizaciones, imports, downloads, listas/mailing, comentarios, reportes y workers reutilizan la política T005A; paridad de IDs/importes y pruebas cross-branch/cross-tenant en cada canal.
-- **Dependencias:** T005A. **Estimación:** L.
+- **Aceptación:** reportes/schedules/workers y listas/mailing reutilizan la política central; paridad de IDs/importes, revalidación de rol/jerarquía/estado y pruebas cross-branch/cross-tenant.
+- **Dependencias:** T005B1. **Estimación:** L.
 
 ## Ready
 
@@ -90,3 +90,9 @@ _Vacío._
 - **Aceptación:** servicio central con flag OFF por defecto; oportunidades list/detail/create/update/delete/export/bulk/timeline y legado de contactos/companies con pruebas cross-branch/cross-tenant y compatibilidad OFF.
 - **Dependencias:** T004. **Estimación:** L.
 - **Evidencia:** `tasks/evidence/T005A.md`; 113/113 suite completa, 28/28 pruebas de alcance, cobertura scope.ts 100%, HTTP 9/9.
+
+### T005B1 — Alcance central en canales secundarios operativos
+- **Owner:** Splinter + Donatello
+- **Aceptación:** tareas, cotizaciones, archivos/downloads, import y comentarios reutilizan T005A con flag OFF; pruebas cross-branch/cross-tenant, unassigned, descarga y compatibilidad OFF verdes.
+- **Dependencias:** T005A. **Estimación:** L.
+- **Evidencia:** `tasks/evidence/T005B1.md`; 132/132 suite completa, 19/19 pruebas B1, cobertura scope.ts 100%, HTTP 9/9. Listas/mailing, reportes, schedules, workers y frontend quedan en T005B2.

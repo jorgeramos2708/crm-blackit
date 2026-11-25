@@ -158,3 +158,95 @@ export function buildOwnerVisibilityCondition(
   }
   return assignedInTenant;
 }
+
+export function buildOpportunityVisibilityCondition(
+  opportunityIdColumn: SQLWrapper,
+  scope: VisibilityScope,
+): SQL {
+  return sql`EXISTS (
+    SELECT 1 FROM public.oportunidades AS scope_opportunity
+    WHERE scope_opportunity.id = ${opportunityIdColumn}
+      AND ${buildOwnerVisibilityCondition(sql`scope_opportunity.propietario_id`, scope)}
+  )`;
+}
+
+export function buildPresupuestoVisibilityCondition(
+  opportunityIdColumn: SQLWrapper,
+  scope: VisibilityScope,
+  includeLegacy: boolean,
+): SQL {
+  const linked = buildOpportunityVisibilityCondition(
+    opportunityIdColumn,
+    scope,
+  );
+  if (includeLegacy) {
+    return or(linked, sql`${opportunityIdColumn} IS NULL`)!;
+  }
+  return linked;
+}
+
+export function buildEntityVisibilityCondition(
+  entityTypeColumn: SQLWrapper,
+  entityIdColumn: SQLWrapper,
+  actor: AuthenticatedScopeActor,
+  scope: VisibilityScope,
+): SQL {
+  const branches: SQL[] = [
+    and(
+      sql`${entityTypeColumn} = 'oportunidad'`,
+      buildOpportunityVisibilityCondition(entityIdColumn, scope),
+    )!,
+    and(
+      sql`${entityTypeColumn} = 'tarea'`,
+      sql`EXISTS (
+        SELECT 1 FROM public.tareas AS scope_task
+        WHERE scope_task.id = ${entityIdColumn}
+          AND ${buildOwnerVisibilityCondition(sql`scope_task.asignado_id`, scope)}
+      )`,
+    )!,
+    and(
+      sql`${entityTypeColumn} = 'presupuesto'`,
+      sql`EXISTS (
+        SELECT 1 FROM public.presupuestos AS scope_budget
+        WHERE scope_budget.id = ${entityIdColumn}
+          AND ${buildPresupuestoVisibilityCondition(
+            sql`scope_budget.oportunidad_id`,
+            scope,
+            canPerformScopeAction(actor, "read_unassigned"),
+          )}
+      )`,
+    )!,
+    and(
+      sql`${entityTypeColumn} = 'nota'`,
+      sql`${entityIdColumn} = ${actor.id}::uuid`,
+    )!,
+  ];
+  if (canPerformScopeAction(actor, "read_unassigned")) {
+    branches.push(
+      and(
+        sql`${entityTypeColumn} = 'nota'`,
+        sql`EXISTS (
+          SELECT 1 FROM public.users AS scope_note_author
+          WHERE scope_note_author.id = ${entityIdColumn}
+            AND scope_note_author.tenant_id = ${scope.tenantId}
+        )`,
+      )!,
+      and(
+        sql`${entityTypeColumn} = 'contacto'`,
+        sql`EXISTS (
+          SELECT 1 FROM public.contactos AS scope_contact
+          WHERE scope_contact.id = ${entityIdColumn}
+            AND scope_contact.tenant_id = ${scope.tenantId}
+        )`,
+      )!,
+      and(
+        sql`${entityTypeColumn} = 'empresa'`,
+        sql`EXISTS (
+          SELECT 1 FROM public.companies AS scope_company
+          WHERE scope_company.id = ${entityIdColumn}
+        )`,
+      )!,
+    );
+  }
+  return or(...branches)!;
+}

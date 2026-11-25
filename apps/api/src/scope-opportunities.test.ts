@@ -276,7 +276,7 @@ describe("T005A oportunidades con AUTH_SCOPE_V2", () => {
     ] as const) {
       const response = await app.inject({
         method: "GET",
-        url: "/api/oportunidades?limit=100",
+        url: `/api/oportunidades?limit=100&q=${tag}`,
         headers: { cookie: cookie(actor) },
       });
       expect(response.statusCode, response.body).toBe(200);
