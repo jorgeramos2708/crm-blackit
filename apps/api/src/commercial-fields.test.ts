@@ -874,16 +874,30 @@ describe("T007 altas comerciales con validación de servidor", () => {
       );
     }
 
-    for (const actor of [admin, superadmin]) {
+    for (const [actor, expectedTotal] of [
+      [admin, 1],
+      [superadmin, 2],
+    ] as const) {
       const response = await app.inject({
         method: "GET",
         url: "/api/commercial-backfill/conflicts?status=pending",
         headers: { cookie: cookie(actor) },
       });
       expect(response.statusCode, response.body).toBe(200);
-      expect(response.json().total).toBe(1);
-      expect(response.json().data[0].tenantId).toBe(tenantId);
-      expect(response.json().data[0].status).toBe("pending");
+      expect(response.json().total).toBe(expectedTotal);
+      expect(
+        response.json().data.every((row: any) => row.status === "pending"),
+      ).toBe(true);
+      if (actor.role === "admin") {
+        expect(response.json().data[0].tenantId).toBe(tenantId);
+      } else {
+        expect(
+          response
+            .json()
+            .data.map((row: any) => row.tenantId)
+            .sort(),
+        ).toEqual([otherTenantId, tenantId].sort());
+      }
     }
     const denied = await app.inject({
       method: "GET",

@@ -4,6 +4,10 @@ import {
   backfillCommercialBatch,
   COMMERCIAL_REQUIRED_CONSTRAINTS_SQL,
 } from "./migrations/commercialBackfill.js";
+import {
+  backfillCommercialRelationsBatch,
+  COMMERCIAL_RELATIONS_EXPAND_SQL,
+} from "./migrations/commercialRelations.js";
 
 const pool = new pg.Pool({
   connectionString:
@@ -2999,6 +3003,12 @@ const MIGRATIONS: Migration[] = [
     batchApply: backfillCommercialBatch,
     afterBatches: contractCommercialOwnership,
     checksumSource: COMMERCIAL_REQUIRED_CONSTRAINTS_SQL,
+  },
+  {
+    version: "004",
+    name: "commercial_relations",
+    sql: COMMERCIAL_RELATIONS_EXPAND_SQL,
+    batchApply: backfillCommercialRelationsBatch,
   },
 ];
 const MIGRATION_LOCK_KEY = 1937077377;

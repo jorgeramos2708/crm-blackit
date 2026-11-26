@@ -1,6 +1,12 @@
 <template>
   <div class="p-6">
     <div class="mb-4 flex flex-wrap items-center gap-2">
+      <Select v-model="empresaFiltro" @change="fetchPresupuestos">
+        <option value="">Todas las empresas</option>
+        <option v-for="e in empresas" :key="e.id" :value="e.id">
+          {{ e.nombre }}
+        </option>
+      </Select>
       <Select v-model="fEstado" @change="fetchPresupuestos">
         <option value="">Todos los estados</option>
         <option value="borrador">Borrador</option>
@@ -10,7 +16,9 @@
         <option value="vencido">Vencido</option>
       </Select>
       <div class="ml-auto">
-        <Btn @click="openModal(null)" variant="primary">+ Nuevo Presupuesto</Btn>
+        <Btn @click="openModal(null)" variant="primary"
+          >+ Nuevo Presupuesto</Btn
+        >
       </div>
     </div>
 
@@ -62,7 +70,9 @@
           <EmptyState icon="presupuestos">
             Sin presupuestos.
             <template #action>
-              <Btn @click="openModal(null)" variant="primary">+ Nuevo Presupuesto</Btn>
+              <Btn @click="openModal(null)" variant="primary"
+                >+ Nuevo Presupuesto</Btn
+              >
             </template>
           </EmptyState>
         </TableState>
@@ -81,26 +91,52 @@
           {{ editing ? `Editar ${editing.folio}` : "Nuevo Presupuesto" }}
         </h2>
       </template>
-      <form @submit.prevent="guardar" class="space-y-5">
+      <form
+        data-testid="quote-form"
+        @submit.prevent="guardar"
+        class="space-y-5"
+      >
         <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
-          <Field label="Oportunidad">
-            <Select v-model="form.oportunidadId" class="w-full">
-              <option value="">—</option>
-              <option v-for="o in oportunidades" :key="o.id" :value="o.id">
+          <Field label="Oportunidad" required>
+            <Select
+              v-model="form.oportunidadId"
+              name="oportunidadId"
+              required
+              class="w-full"
+              :disabled="!!editing"
+              @change="onOportunidadChange"
+            >
+              <option value="" disabled>Selecciona una oportunidad...</option>
+              <option
+                v-for="o in oportunidadesFiltradas"
+                :key="o.id"
+                :value="o.id"
+              >
                 {{ o.nombre }}
               </option>
             </Select>
           </Field>
-          <Field label="Contacto">
-            <Select v-model="form.contactoId" class="w-full">
-              <option value="">—</option>
+          <Field label="Contacto (heredado)">
+            <Select
+              v-model="form.contactoId"
+              name="contactoId"
+              class="w-full"
+              disabled
+            >
+              <option value="">Sin contacto</option>
               <option v-for="c in contactos" :key="c.id" :value="c.id">
                 {{ c.nombre }}
               </option>
             </Select>
           </Field>
-          <Field label="Empresa">
-            <Select v-model="form.empresaId" class="w-full">
+          <Field label="Empresa (heredada)" required>
+            <Select
+              v-model="form.empresaId"
+              name="empresaId"
+              class="w-full"
+              disabled
+              required
+            >
               <option value="">—</option>
               <option v-for="e in empresas" :key="e.id" :value="e.id">
                 {{ e.nombre }}
@@ -108,6 +144,9 @@
             </Select>
           </Field>
         </div>
+        <p class="text-xs text-zinc-500">
+          La cotización siempre hereda empresa y contacto de la oportunidad.
+        </p>
 
         <div>
           <div class="flex flex-wrap items-center justify-between gap-3 mb-2">
@@ -364,6 +403,7 @@
 
 <script setup>
 import { ref, computed, onMounted } from "vue";
+import { useRoute } from "vue-router";
 import axios from "axios";
 import { toast } from "../utils/toast";
 import { confirmar } from "../utils/confirm";
@@ -382,6 +422,9 @@ import Td from "../components/Td.vue";
 import TableState from "../components/TableState.vue";
 import EmptyState from "../components/EmptyState.vue";
 
+const route = useRoute();
+const empresaFiltro = ref(String(route.query.empresaId || ""));
+const oportunidadFiltro = ref(String(route.query.oportunidadId || ""));
 const presupuestos = ref([]);
 const oportunidades = ref([]);
 const contactos = ref([]);
@@ -403,6 +446,20 @@ const form = ref({
   validez: "",
   notas: "",
 });
+const oportunidadesFiltradas = computed(() =>
+  oportunidades.value.filter(
+    (opportunity) =>
+      (!empresaFiltro.value || opportunity.empresaId === empresaFiltro.value) &&
+      (!oportunidadFiltro.value || opportunity.id === oportunidadFiltro.value),
+  ),
+);
+const onOportunidadChange = () => {
+  const parent = oportunidades.value.find(
+    (opportunity) => opportunity.id === form.value.oportunidadId,
+  );
+  form.value.empresaId = parent?.empresaId || "";
+  form.value.contactoId = parent?.contactoId || "";
+};
 
 const subtotalCalc = computed(() =>
   form.value.items.reduce(
@@ -445,7 +502,11 @@ const fetchPresupuestos = async () => {
   cargando.value = true;
   try {
     const { data } = await axios.get("/api/presupuestos", {
-      params: { estado: fEstado.value || undefined },
+      params: {
+        estado: fEstado.value || undefined,
+        empresaId: empresaFiltro.value || undefined,
+        oportunidadId: oportunidadFiltro.value || undefined,
+      },
     });
     presupuestos.value = data || [];
   } catch (e) {
@@ -482,23 +543,45 @@ const openModal = (p) => {
         validez: p.validez ? p.validez.slice(0, 10) : "",
         notas: p.notas || "",
       }
-    : {
-        oportunidadId: "",
-        contactoId: "",
-        empresaId: "",
-        items: [],
-        descuento: 0,
-        aplicaIva: false,
-        estado: "borrador",
-        validez: "",
-        notas: "",
-      };
+    : (() => {
+        const parent = oportunidades.value.find(
+          (opportunity) => opportunity.id === oportunidadFiltro.value,
+        );
+        return {
+          oportunidadId: parent?.id || oportunidadFiltro.value || "",
+          contactoId:
+            parent?.contactoId || String(route.query.contactoId || ""),
+          empresaId: parent?.empresaId || empresaFiltro.value,
+          items: [],
+          descuento: 0,
+          aplicaIva: false,
+          estado: "borrador",
+          validez: "",
+          notas: "",
+        };
+      })();
   showModal.value = true;
 };
 
 const guardar = async () => {
+  if (!String(form.value.oportunidadId || "").trim()) {
+    toast.error("La oportunidad es obligatoria");
+    return;
+  }
+  const parent = oportunidades.value.find(
+    (opportunity) => opportunity.id === form.value.oportunidadId,
+  );
+  if (!parent) {
+    toast.error("Selecciona una oportunidad válida");
+    return;
+  }
   try {
-    const payload = { ...form.value, validez: form.value.validez || undefined };
+    const payload = {
+      ...form.value,
+      empresaId: parent.empresaId,
+      contactoId: parent.contactoId || null,
+      validez: form.value.validez || undefined,
+    };
     if (editing.value)
       await axios.put(`/api/presupuestos/${editing.value.id}`, payload);
     else await axios.post("/api/presupuestos", payload);
@@ -558,5 +641,6 @@ onMounted(async () => {
     /* */
   }
   await fetchPresupuestos();
+  if (route.query.crear === "1") openModal(null);
 });
 </script>

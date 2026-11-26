@@ -9,6 +9,7 @@ import {
   activities,
   tareas,
   emailSubscriptions,
+  presupuestos,
 } from "../db/schema.js";
 import { eq, and } from "drizzle-orm";
 import { sendEmail } from "./email.js";
@@ -335,9 +336,27 @@ async function executeAction(
     case "update_field": {
       const { campo, valor } = params;
       if (context.oportunidadId) {
+        const changes: Record<string, any> = {
+          [campo]: valor,
+          updatedAt: new Date(),
+        };
+        if (campo === "importe") {
+          const [currentQuote] = await db
+            .select({ id: presupuestos.id })
+            .from(presupuestos)
+            .where(
+              and(
+                eq(presupuestos.oportunidadId, context.oportunidadId),
+                eq(presupuestos.esVigente, true),
+              ),
+            )
+            .limit(1);
+          if (currentQuote) throw new Error("VALUE_MANAGED_BY_QUOTE");
+          changes.importeManual = valor;
+        }
         await db
           .update(oportunidades)
-          .set({ [campo]: valor, updatedAt: new Date() })
+          .set(changes)
           .where(eq(oportunidades.id, context.oportunidadId));
       }
       break;

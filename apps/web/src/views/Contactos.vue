@@ -303,6 +303,7 @@
 
 <script setup>
 import { ref, computed, onMounted } from "vue";
+import { useRoute } from "vue-router";
 import axios from "axios";
 import { toast } from "../utils/toast";
 import { confirmar } from "../utils/confirm";
@@ -330,6 +331,7 @@ import {
   commercialOwnerLabel,
 } from "../utils/commercialOwnership";
 
+const route = useRoute();
 const authStore = useAuthStore();
 const actor = computed(() => authStore.user || {});
 const canEdit = computed(() => canEditCommercialRecords(actor.value));
@@ -347,7 +349,9 @@ function makeForm(contacto = null) {
   return {
     nombre: contacto?.nombre ?? "",
     cargo: contacto?.cargo ?? "",
-    empresaId: contacto?.empresaId ?? "",
+    empresaId: contacto
+      ? (contacto.empresaId ?? "")
+      : String(route.query.empresaId || ""),
     email: contacto?.email ?? "",
     telefono: contacto?.telefono ?? "",
     propietarioId: contacto?.propietarioId || actor.value.id || "",
@@ -570,5 +574,6 @@ const eliminarContacto = async (contacto) => {
 onMounted(async () => {
   await loadCurrency();
   await Promise.all([fetchContactos(), fetchEmpresas(), fetchUsuarios()]);
+  if (route.query.crear === "1") openModal(null);
 });
 </script>

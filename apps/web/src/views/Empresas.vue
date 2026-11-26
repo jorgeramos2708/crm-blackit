@@ -106,122 +106,343 @@
             </div>
           </div>
 
-          <h3 class="font-medium text-sm mb-2">
-            Contactos vinculados ({{ selected.contactos?.length || 0 }})
-          </h3>
-          <ul class="divide-y divide-zinc-200 dark:divide-zinc-700 mb-4">
-            <li
-              v-for="c in selected.contactos || []"
-              :key="c.id"
-              class="py-2 flex items-center justify-between text-sm"
+          <nav
+            class="mb-5 flex flex-wrap gap-1 border-b border-zinc-200 dark:border-zinc-700"
+            aria-label="Ficha 360° de empresa"
+          >
+            <button
+              v-for="tab in companyTabs"
+              :key="tab.id"
+              type="button"
+              class="px-3 py-2 text-sm border-b-2"
+              :class="
+                activeTab === tab.id
+                  ? 'border-zinc-900 dark:border-zinc-100 font-medium'
+                  : 'border-transparent text-zinc-500'
+              "
+              :aria-selected="activeTab === tab.id"
+              @click="activeTab = tab.id"
             >
-              <span
-                >{{ c.nombre }}
-                <span class="text-zinc-500">{{
-                  c.email ? `· ${c.email}` : ""
-                }}</span></span
+              {{ tab.label }}
+            </button>
+          </nav>
+
+          <section
+            v-if="activeTab === 'resumen'"
+            class="space-y-4"
+            data-testid="company-summary"
+          >
+            <div class="grid grid-cols-2 gap-3 text-sm">
+              <div>
+                <span class="text-zinc-500">Razón social</span>
+                <div>{{ selected.razonSocial || "—" }}</div>
+              </div>
+              <div>
+                <span class="text-zinc-500">Ciudad / estado</span>
+                <div>
+                  {{
+                    [selected.ciudad, selected.estado]
+                      .filter(Boolean)
+                      .join(" / ") || "—"
+                  }}
+                </div>
+              </div>
+              <div>
+                <span class="text-zinc-500">Vertical / giro</span>
+                <div>
+                  {{
+                    [selected.vertical, selected.giro]
+                      .filter(Boolean)
+                      .join(" / ") || "—"
+                  }}
+                </div>
+              </div>
+              <div>
+                <span class="text-zinc-500">Condiciones de compra</span>
+                <div>{{ selected.condicionesCompra || "—" }}</div>
+              </div>
+            </div>
+            <div
+              class="rounded-lg border border-zinc-200 dark:border-zinc-700 p-4"
+            >
+              <h3 class="font-medium text-sm">Oportunidad principal</h3>
+              <template v-if="principalOpportunity">
+                <Btn
+                  variant="link"
+                  class="px-0"
+                  :href="`/negocios?empresaId=${selected.id}`"
+                  >{{ principalOpportunity.nombre }}</Btn
+                >
+                <div class="text-sm text-zinc-500">
+                  Importe:
+                  {{
+                    selected.resumen?.importePrincipal ??
+                    principalOpportunity.importe ??
+                    0
+                  }}
+                </div>
+              </template>
+              <p v-else class="text-sm text-zinc-500">
+                Sin oportunidad principal abierta.
+              </p>
+              <p v-if="currentQuote" class="mt-2 text-sm">
+                Cotización vigente: {{ currentQuote.folio }} ·
+                {{ currentQuote.total }}
+              </p>
+            </div>
+            <div class="flex flex-wrap gap-2">
+              <Btn
+                v-if="canEdit"
+                variant="outline"
+                :href="`/contactos?empresaId=${selected.id}&crear=1`"
+                >+ Contacto</Btn
               >
               <Btn
                 v-if="canEdit"
-                variant="link-danger"
-                class="text-xs"
-                @click="desvincular(c)"
-                >Quitar</Btn
+                variant="outline"
+                :href="`/negocios?empresaId=${selected.id}&crear=1`"
+                >+ Oportunidad</Btn
               >
-            </li>
-            <li
-              v-if="!selected.contactos?.length"
-              class="py-2 text-sm text-zinc-500"
-            >
-              Sin contactos vinculados.
-            </li>
-          </ul>
-
-          <div v-if="canEdit" class="flex gap-2">
-            <Select v-model="linkId" class="flex-1">
-              <option value="">Seleccionar contacto...</option>
-              <option v-for="c in contactos" :key="c.id" :value="c.id">
-                {{ c.nombre }}{{ c.email ? ` (${c.email})` : "" }}
-              </option>
-            </Select>
-            <Btn @click="vincular" :disabled="!linkId" variant="outline"
-              >Vincular</Btn
-            >
-          </div>
-
-          <h3 class="font-medium text-sm mt-6 mb-2">Archivos</h3>
-          <ul class="divide-y divide-zinc-200 dark:divide-zinc-700 mb-2">
-            <li
-              v-for="a in adjuntos"
-              :key="a.id"
-              class="py-2 flex items-center justify-between text-sm"
-            >
-              <span
-                >{{ a.nombre }}
-                <span class="text-zinc-500 text-xs"
-                  >{{ Math.round((a.tamano || 0) / 1024) }} KB</span
-                ></span
+              <Btn
+                v-if="canEdit"
+                variant="outline"
+                :href="`/presupuestos?empresaId=${selected.id}&crear=1`"
+                >+ Cotización</Btn
               >
-              <span class="flex gap-2 text-xs">
-                <Btn
-                  variant="link"
-                  :href="`/api/archivos/${a.id}/download`"
-                  target="_blank"
-                  >Descargar</Btn
+              <Btn variant="ghost" :href="`/negocios?empresaId=${selected.id}`"
+                >Ver oportunidades</Btn
+              >
+              <Btn
+                variant="ghost"
+                :href="`/presupuestos?empresaId=${selected.id}`"
+                >Ver cotizaciones</Btn
+              >
+            </div>
+          </section>
+
+          <section v-else-if="activeTab === 'contactos'">
+            <div class="mb-3 flex justify-end">
+              <Btn
+                v-if="canEdit"
+                variant="outline"
+                :href="`/contactos?empresaId=${selected.id}&crear=1`"
+                >+ Nuevo contacto</Btn
+              >
+            </div>
+            <h3 class="font-medium text-sm mb-2">
+              Contactos vinculados ({{ selected.contactos?.length || 0 }})
+            </h3>
+            <ul class="divide-y divide-zinc-200 dark:divide-zinc-700 mb-4">
+              <li
+                v-for="c in selected.contactos || []"
+                :key="c.id"
+                class="py-2 flex items-center justify-between text-sm"
+              >
+                <span
+                  >{{ c.nombre }}
+                  <span class="text-zinc-500">{{
+                    c.email ? `· ${c.email}` : ""
+                  }}</span></span
                 >
                 <Btn
                   v-if="canEdit"
-                  variant="ghost"
-                  class="text-red-600 hover:bg-red-50 dark:hover:bg-red-900/20"
-                  title="Eliminar"
-                  aria-label="Eliminar"
-                  @click="borrarArchivo(a)"
+                  variant="link-danger"
+                  class="text-xs"
+                  @click="desvincular(c)"
+                  >Quitar</Btn
                 >
-                  <Icon name="eliminar" class="h-4 w-4" />
-                </Btn>
-              </span>
-            </li>
-            <li v-if="!adjuntos.length" class="py-2 text-sm text-zinc-500">
-              Sin archivos.
-            </li>
-          </ul>
-          <label
-            v-if="canEdit"
-            title="Subir archivo"
-            class="inline-block px-4 py-2 rounded-lg border border-zinc-300 dark:border-zinc-600 text-sm hover:bg-zinc-50 dark:hover:bg-zinc-700 cursor-pointer"
-          >
-            Subir archivo
-            <input type="file" class="hidden" @change="subirArchivo" />
-          </label>
+              </li>
+              <li
+                v-if="!selected.contactos?.length"
+                class="py-2 text-sm text-zinc-500"
+              >
+                Sin contactos vinculados.
+              </li>
+            </ul>
 
-          <h3 class="font-medium text-sm mt-6 mb-2">Historial</h3>
-          <ul class="space-y-2 max-h-64 overflow-y-auto">
-            <li
-              v-for="(it, idx) in timeline"
-              :key="idx"
-              class="text-sm border-l-2 border-zinc-200 dark:border-zinc-700 pl-3"
+            <div v-if="canEdit" class="flex gap-2">
+              <Select v-model="linkId" class="flex-1">
+                <option value="">Seleccionar contacto...</option>
+                <option v-for="c in contactos" :key="c.id" :value="c.id">
+                  {{ c.nombre }}{{ c.email ? ` (${c.email})` : "" }}
+                </option>
+              </Select>
+              <Btn @click="vincular" :disabled="!linkId" variant="outline"
+                >Vincular</Btn
+              >
+            </div>
+          </section>
+
+          <section v-else-if="activeTab === 'oportunidades'">
+            <div class="mb-3 flex justify-end gap-2">
+              <Btn variant="ghost" :href="`/negocios?empresaId=${selected.id}`"
+                >Filtro canónico</Btn
+              >
+              <Btn
+                v-if="canEdit"
+                variant="outline"
+                :href="`/negocios?empresaId=${selected.id}&crear=1`"
+                >+ Nueva oportunidad</Btn
+              >
+            </div>
+            <ul class="divide-y divide-zinc-200 dark:divide-zinc-700">
+              <li
+                v-for="o in selected.oportunidades || []"
+                :key="o.id"
+                class="py-2 text-sm flex justify-between gap-3"
+              >
+                <span
+                  >{{ o.nombre }}
+                  <Badge v-if="o.esPrincipal" color="blue"
+                    >Principal</Badge
+                  ></span
+                >
+                <span
+                  >{{ o.importe ?? 0 }} ·
+                  {{ o.estadoCierre || "abierto" }}</span
+                >
+              </li>
+              <li
+                v-if="!selected.oportunidades?.length"
+                class="py-2 text-sm text-zinc-500"
+              >
+                Sin oportunidades.
+              </li>
+            </ul>
+          </section>
+
+          <section v-else-if="activeTab === 'cotizaciones'">
+            <div class="mb-3 flex justify-end gap-2">
+              <Btn
+                variant="ghost"
+                :href="`/presupuestos?empresaId=${selected.id}`"
+                >Filtro canónico</Btn
+              >
+              <Btn
+                v-if="canEdit"
+                variant="outline"
+                :href="`/presupuestos?empresaId=${selected.id}&crear=1`"
+                >+ Nueva cotización</Btn
+              >
+            </div>
+            <ul class="divide-y divide-zinc-200 dark:divide-zinc-700">
+              <li
+                v-for="p in selected.cotizaciones || []"
+                :key="p.id"
+                class="py-2 text-sm flex justify-between gap-3"
+              >
+                <span
+                  >{{ p.folio }}
+                  <Badge v-if="p.esVigente" color="green">Vigente</Badge></span
+                >
+                <span class="flex items-center gap-2">
+                  <span>{{ p.total }} · {{ p.estado }}</span>
+                  <label
+                    v-if="canEdit"
+                    class="text-xs cursor-pointer underline"
+                  >
+                    Adjuntar PDF/imagen
+                    <input
+                      :data-testid="`quote-file-${p.id}`"
+                      type="file"
+                      class="hidden"
+                      accept="application/pdf,image/png,image/jpeg,image/webp,image/gif"
+                      @change="subirArchivoCotizacion(p, $event)"
+                    />
+                  </label>
+                </span>
+              </li>
+              <li
+                v-if="!selected.cotizaciones?.length"
+                class="py-2 text-sm text-zinc-500"
+              >
+                Sin cotizaciones.
+              </li>
+            </ul>
+          </section>
+
+          <section v-else-if="activeTab === 'archivos'">
+            <h3 class="font-medium text-sm mt-6 mb-2">Archivos</h3>
+            <ul class="divide-y divide-zinc-200 dark:divide-zinc-700 mb-2">
+              <li
+                v-for="a in adjuntos"
+                :key="a.id"
+                class="py-2 flex items-center justify-between text-sm"
+              >
+                <span
+                  >{{ a.nombre }}
+                  <span
+                    v-if="a.presupuestoFolio"
+                    class="block text-xs text-zinc-500"
+                    >Cotización {{ a.presupuestoFolio }}</span
+                  >
+                  <span class="text-zinc-500 text-xs"
+                    >{{ Math.round((a.tamano || 0) / 1024) }} KB</span
+                  ></span
+                >
+                <span class="flex gap-2 text-xs">
+                  <Btn
+                    variant="link"
+                    :href="`/api/archivos/${a.id}/download`"
+                    target="_blank"
+                    >Descargar</Btn
+                  >
+                  <Btn
+                    v-if="canEdit"
+                    variant="ghost"
+                    class="text-red-600 hover:bg-red-50 dark:hover:bg-red-900/20"
+                    title="Eliminar"
+                    aria-label="Eliminar"
+                    @click="borrarArchivo(a)"
+                  >
+                    <Icon name="eliminar" class="h-4 w-4" />
+                  </Btn>
+                </span>
+              </li>
+              <li v-if="!adjuntos.length" class="py-2 text-sm text-zinc-500">
+                Sin archivos.
+              </li>
+            </ul>
+            <label
+              v-if="canEdit"
+              title="Subir archivo"
+              class="inline-block px-4 py-2 rounded-lg border border-zinc-300 dark:border-zinc-600 text-sm hover:bg-zinc-50 dark:hover:bg-zinc-700 cursor-pointer"
             >
-              <span
-                class="inline-block text-[10px] uppercase tracking-wide px-1.5 py-0.5 rounded bg-zinc-100 dark:bg-zinc-700 text-zinc-500 mr-1"
-                >{{ it.kind }}</span
+              Subir archivo
+              <input type="file" class="hidden" @change="subirArchivo" />
+            </label>
+          </section>
+
+          <section v-else-if="activeTab === 'historial'">
+            <h3 class="font-medium text-sm mt-6 mb-2">Historial</h3>
+            <ul class="space-y-2 max-h-64 overflow-y-auto">
+              <li
+                v-for="(it, idx) in timeline"
+                :key="idx"
+                class="text-sm border-l-2 border-zinc-200 dark:border-zinc-700 pl-3"
               >
-              <span v-if="it.kind === 'actividad'">{{ it.data.titulo }}</span>
-              <span v-else-if="it.kind === 'tarea'"
-                >Tarea: {{ it.data.titulo }} ({{ it.data.estado }})</span
-              >
-              <span v-else>Archivo: {{ it.data.nombre }}</span>
-              <div class="text-xs text-zinc-500">
-                {{
-                  new Date(
-                    it.data.created_at || it.data.createdAt,
-                  ).toLocaleString()
-                }}
-              </div>
-            </li>
-            <li v-if="!timeline.length" class="text-sm text-zinc-500">
-              Sin historial.
-            </li>
-          </ul>
+                <span
+                  class="inline-block text-[10px] uppercase tracking-wide px-1.5 py-0.5 rounded bg-zinc-100 dark:bg-zinc-700 text-zinc-500 mr-1"
+                  >{{ it.kind }}</span
+                >
+                <span v-if="it.kind === 'actividad'">{{ it.data.titulo }}</span>
+                <span v-else-if="it.kind === 'tarea'"
+                  >Tarea: {{ it.data.titulo }} ({{ it.data.estado }})</span
+                >
+                <span v-else>Archivo: {{ it.data.nombre }}</span>
+                <div class="text-xs text-zinc-500">
+                  {{
+                    new Date(
+                      it.data.created_at || it.data.createdAt,
+                    ).toLocaleString()
+                  }}
+                </div>
+              </li>
+              <li v-if="!timeline.length" class="text-sm text-zinc-500">
+                Sin historial.
+              </li>
+            </ul>
+          </section>
         </div>
       </div>
     </div>
@@ -364,6 +585,7 @@ import Btn from "../components/Btn.vue";
 import Icon from "../components/Icon.vue";
 import Field from "../components/Field.vue";
 import CommercialOwnerField from "../components/CommercialOwnerField.vue";
+import Badge from "../components/Badge.vue";
 import { useAuthStore } from "../stores/auth";
 import {
   canAssignCommercialOwner,
@@ -382,6 +604,29 @@ const usuarios = ref([]);
 const cargando = ref(true);
 const contactos = ref([]);
 const selected = ref(null);
+const companyTabs = [
+  { id: "resumen", label: "Resumen" },
+  { id: "contactos", label: "Contactos" },
+  { id: "oportunidades", label: "Oportunidades" },
+  { id: "cotizaciones", label: "Cotizaciones" },
+  { id: "archivos", label: "Archivos" },
+  { id: "historial", label: "Historial" },
+];
+const activeTab = ref("resumen");
+const principalOpportunity = computed(
+  () =>
+    (selected.value?.oportunidades || []).find(
+      (opportunity) =>
+        opportunity.id === selected.value?.resumen?.oportunidadPrincipalId ||
+        (opportunity.esPrincipal &&
+          (opportunity.estadoCierre || "abierto") === "abierto"),
+    ) || null,
+);
+const currentQuote = computed(
+  () =>
+    (selected.value?.cotizaciones || []).find((quote) => quote.esVigente) ||
+    null,
+);
 const q = ref("");
 const showModal = ref(false);
 const editing = ref(null);
@@ -453,8 +698,9 @@ const fetchUsuarios = async () => {
 const adjuntos = ref([]);
 const timeline = ref([]);
 
-const seleccionar = async (e) => {
-  if (selected.value?.id === e.id) {
+const seleccionar = async (e, force = false) => {
+  activeTab.value = "resumen";
+  if (!force && selected.value?.id === e.id) {
     selected.value = null;
     adjuntos.value = [];
     timeline.value = [];
@@ -464,18 +710,61 @@ const seleccionar = async (e) => {
     const { data } = await axios.get(`/api/companies/${e.id}`);
     selected.value = data;
     try {
-      const adj = await axios.get("/api/archivos", {
-        params: { entityType: "empresa", entityId: e.id },
-      });
-      adjuntos.value = adj.data || [];
+      const quoteRequests = (data.cotizaciones || []).map((quote) =>
+        axios
+          .get("/api/archivos", {
+            params: { entityType: "presupuesto", entityId: quote.id },
+          })
+          .then((response) =>
+            (response.data || []).map((file) => ({
+              ...file,
+              presupuestoFolio: quote.folio,
+            })),
+          )
+          .catch(() => []),
+      );
+      const [companyFiles, ...quoteFiles] = await Promise.all([
+        axios
+          .get("/api/archivos", {
+            params: { entityType: "empresa", entityId: e.id },
+          })
+          .then((response) => response.data || [])
+          .catch(() => []),
+        ...quoteRequests,
+      ]);
+      adjuntos.value = [...companyFiles, ...quoteFiles.flat()];
     } catch {
       adjuntos.value = [];
     }
     try {
-      const tl = await axios.get("/api/timeline", {
-        params: { entityType: "empresa", entityId: e.id },
-      });
-      timeline.value = tl.data || [];
+      const entities = [
+        { type: "empresa", id: e.id },
+        ...(data.oportunidades || []).map((opportunity) => ({
+          type: "oportunidad",
+          id: opportunity.id,
+        })),
+        ...(data.cotizaciones || []).map((quote) => ({
+          type: "presupuesto",
+          id: quote.id,
+        })),
+      ];
+      const history = await Promise.all(
+        entities.map((entity) =>
+          axios
+            .get("/api/timeline", {
+              params: { entityType: entity.type, entityId: entity.id },
+            })
+            .then((response) => response.data || [])
+            .catch(() => []),
+        ),
+      );
+      timeline.value = history
+        .flat()
+        .sort((a, b) =>
+          String(b.data?.created_at || b.data?.createdAt || "").localeCompare(
+            String(a.data?.created_at || a.data?.createdAt || ""),
+          ),
+        );
     } catch {
       timeline.value = [];
     }
@@ -494,9 +783,29 @@ const subirArchivo = async (ev) => {
   form.append("entityId", selected.value.id);
   try {
     await axios.post("/api/archivos", form);
-    await seleccionar(selected.value);
+    await seleccionar(selected.value, true);
   } catch (e) {
     toast.error(e.response?.data?.error || "Error subiendo archivo");
+  } finally {
+    ev.target.value = "";
+  }
+};
+
+const subirArchivoCotizacion = async (presupuesto, ev) => {
+  const file = ev.target.files?.[0];
+  if (!file || !selected.value) return;
+  const form = new FormData();
+  form.append("file", file);
+  form.append("entityType", "presupuesto");
+  form.append("entityId", presupuesto.id);
+  try {
+    await axios.post("/api/archivos", form);
+    await seleccionar(selected.value, true);
+    activeTab.value = "cotizaciones";
+  } catch (e) {
+    toast.error(
+      e.response?.data?.error || "Error subiendo archivo de cotización",
+    );
   } finally {
     ev.target.value = "";
   }
@@ -506,7 +815,7 @@ const borrarArchivo = async (a) => {
   if (!(await confirmar(`¿Eliminar ${a.nombre}?`))) return;
   try {
     await axios.delete(`/api/archivos/${a.id}`);
-    await seleccionar(selected.value);
+    await seleccionar(selected.value, true);
   } catch (e) {
     console.error(e);
     toast.error(e.response?.data?.error || "Error al eliminar archivo");
@@ -597,7 +906,7 @@ const vincular = async () => {
       contactoId: linkId.value,
     });
     linkId.value = "";
-    await seleccionar(selected.value);
+    await seleccionar(selected.value, true);
   } catch (e) {
     console.error(e);
     toast.error(e.response?.data?.error || "Error al vincular");
@@ -607,7 +916,7 @@ const vincular = async () => {
 const desvincular = async (c) => {
   try {
     await axios.delete(`/api/companies/${selected.value.id}/contacts/${c.id}`);
-    await seleccionar(selected.value);
+    await seleccionar(selected.value, true);
   } catch (e) {
     console.error(e);
     toast.error(e.response?.data?.error || "Error al desvincular");

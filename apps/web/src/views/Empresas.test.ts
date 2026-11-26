@@ -81,6 +81,35 @@ function mockApi(companyList: any[], userList: unknown[]) {
           contactos: [
             { id: "contact-1", nombre: "Ana", email: "ana@acme.com" },
           ],
+          oportunidades: [
+            {
+              id: "opp-1",
+              nombre: "Renovación Acme",
+              empresaId: company.id,
+              contactoId: "contact-1",
+              esPrincipal: true,
+              estadoCierre: "abierto",
+              importe: 1200,
+            },
+          ],
+          cotizaciones: [
+            {
+              id: "quote-1",
+              folio: "COT-2026-0001",
+              oportunidadId: "opp-1",
+              empresaId: company.id,
+              contactoId: "contact-1",
+              estado: "aceptado",
+              esVigente: true,
+              total: 1200,
+            },
+          ],
+          resumen: {
+            oportunidadPrincipalId: "opp-1",
+            importePrincipal: 1200,
+            totalOportunidades: 1,
+            totalCotizaciones: 1,
+          },
         },
       });
     }
@@ -332,5 +361,82 @@ describe("Empresas", () => {
         condicionesCompra: "30 días",
       }),
     );
+  });
+
+  it("ficha 360° muestra sus seis secciones y acciones precargadas sin CRUD paralelo", async () => {
+    mountEmpresas();
+    await flushPromises();
+    await selectCompany();
+
+    for (const tab of [
+      "Resumen",
+      "Contactos",
+      "Oportunidades",
+      "Cotizaciones",
+      "Archivos",
+      "Historial",
+    ]) {
+      expect(document.body.textContent).toContain(tab);
+    }
+    expect(document.body.textContent).toContain("Oportunidad principal");
+    expect(document.body.textContent).toContain("Renovación Acme");
+    expect(document.body.textContent).toContain("COT-2026-0001");
+
+    const links = Array.from(document.body.querySelectorAll("a")).map(
+      (link) => link.getAttribute("href") || "",
+    );
+    expect(links).toEqual(
+      expect.arrayContaining([
+        "/contactos?empresaId=company-1&crear=1",
+        "/negocios?empresaId=company-1&crear=1",
+        "/presupuestos?empresaId=company-1&crear=1",
+        "/negocios?empresaId=company-1",
+        "/presupuestos?empresaId=company-1",
+      ]),
+    );
+    expect(mockedGet).toHaveBeenCalledWith("/api/companies/company-1");
+    expect(mockedGet).toHaveBeenCalledWith("/api/archivos", {
+      params: { entityType: "presupuesto", entityId: "quote-1" },
+    });
+    expect(mockedGet).toHaveBeenCalledWith("/api/timeline", {
+      params: { entityType: "oportunidad", entityId: "opp-1" },
+    });
+    expect(mockedGet).toHaveBeenCalledWith("/api/timeline", {
+      params: { entityType: "presupuesto", entityId: "quote-1" },
+    });
+  });
+
+  it("adjunta PDF a una cotización desde la ficha reutilizando /api/archivos", async () => {
+    mountEmpresas();
+    await flushPromises();
+    await selectCompany();
+    const tab = Array.from(document.body.querySelectorAll("button")).find(
+      (button) => button.textContent === "Cotizaciones",
+    ) as HTMLButtonElement;
+    tab.click();
+    await flushPromises();
+    const input = document.body.querySelector(
+      '[data-testid="quote-file-quote-1"]',
+    ) as HTMLInputElement;
+    expect(input).not.toBeNull();
+    const file = new File(["%PDF-1.4"], "cotizacion.pdf", {
+      type: "application/pdf",
+    });
+    Object.defineProperty(input, "files", { value: [file] });
+    input.dispatchEvent(new Event("change", { bubbles: true }));
+    await flushPromises();
+
+    expect(mockedPost).toHaveBeenCalledWith(
+      "/api/archivos",
+      expect.any(FormData),
+    );
+    const call = mockedPost.mock.calls.find(
+      (args: any[]) => args[0] === "/api/archivos",
+    );
+    expect(call).toBeDefined();
+    const payload = call![1] as FormData;
+    expect(payload.get("entityType")).toBe("presupuesto");
+    expect(payload.get("entityId")).toBe("quote-1");
+    expect(payload.get("file")).toBe(file);
   });
 });

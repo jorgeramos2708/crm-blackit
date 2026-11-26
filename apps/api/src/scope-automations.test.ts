@@ -103,10 +103,12 @@ beforeEach(async () => {
     [crossOppId, crossId, "cross"],
     [unassignedOppId, null, "unassigned"],
   ] as const) {
-    await pool.query(
-      "INSERT INTO oportunidades(id, nombre, pipeline_id, stage_id, propietario_id, importe) VALUES ($1, $2, $3, $4, $5, 100)",
-      [id, `${tag}-${label}`, pipelineId, stageId, owner],
-    );
+    await withLegacyCommercialRows(pool, async (client) => {
+      await client.query(
+        "INSERT INTO oportunidades(id, nombre, pipeline_id, stage_id, propietario_id, importe) VALUES ($1, $2, $3, $4, $5, 100)",
+        [id, `${tag}-${label}`, pipelineId, stageId, owner],
+      );
+    });
   }
   await withLegacyCommercialRows(pool, async (client) => {
     await client.query(
@@ -152,6 +154,9 @@ afterEach(async () => {
   ]);
   await pool.query("DELETE FROM contactos WHERE id = ANY($1::uuid[])", [
     [contactId, crossContactId],
+  ]);
+  await pool.query("DELETE FROM presupuestos WHERE folio LIKE $1", [
+    `${tag}-%`,
   ]);
   await pool.query("DELETE FROM oportunidades WHERE nombre LIKE $1", [
     `${tag}-%`,
@@ -287,10 +292,30 @@ describe("T005B2 automatizaciones y acciones diferidas", () => {
       { evento: "oportunidad_creada", oportunidadId: ownOppId },
     );
     value = await pool.query(
-      "SELECT importe FROM oportunidades WHERE id = $1",
+      "SELECT importe, importe_manual FROM oportunidades WHERE id = $1",
       [ownOppId],
     );
-    expect(value.rows[0].importe).toBe(700);
+    expect(value.rows[0]).toMatchObject({ importe: 700, importe_manual: 700 });
+
+    await pool.query(
+      `INSERT INTO presupuestos(folio, oportunidad_id, total, estado, es_vigente)
+       VALUES ($1, $2, 100, 'aceptado', true)`,
+      [`${tag}-current-quote`, ownOppId],
+    );
+    await pool.query("UPDATE oportunidades SET importe = 100 WHERE id = $1", [
+      ownOppId,
+    ]);
+    await expect(
+      executeAction(
+        { tipo: "update_field", campo: "importe", valor: 50 },
+        { evento: "oportunidad_creada", oportunidadId: ownOppId },
+      ),
+    ).rejects.toThrow("VALUE_MANAGED_BY_QUOTE");
+    value = await pool.query(
+      "SELECT importe, importe_manual FROM oportunidades WHERE id = $1",
+      [ownOppId],
+    );
+    expect(value.rows[0]).toMatchObject({ importe: 100, importe_manual: 700 });
   });
 
   it("no envía a contacto cross-tenant ni a una suscripción cancelada", async () => {

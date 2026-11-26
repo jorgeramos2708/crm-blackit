@@ -134,10 +134,15 @@ export const oportunidades = pgTable(
     contactoId: uuid("contacto_id").references(() => contactos.id, {
       onDelete: "set null",
     }),
+    empresaId: uuid("empresa_id").references(() => companies.id, {
+      onDelete: "restrict",
+    }),
+    esPrincipal: boolean("es_principal").notNull().default(false),
     propietarioId: uuid("propietario_id").references(() => users.id, {
       onDelete: "set null",
     }),
     importe: integer("importe").default(0),
+    importeManual: integer("importe_manual").notNull().default(0),
     probabilidad: integer("probabilidad").default(50),
     ivaIncluido: boolean("iva_incluido").notNull().default(false),
     fechaCierreEstimada: timestamp("fecha_cierre_estimada", {
@@ -935,6 +940,7 @@ export const presupuestos = pgTable(
     aplicaIva: boolean("aplica_iva").notNull().default(false),
     total: integer("total").notNull().default(0),
     estado: varchar("estado", { length: 20 }).notNull().default("borrador"),
+    esVigente: boolean("es_vigente").notNull().default(false),
     validez: timestamp("validez", { withTimezone: true }),
     notas: text("notas"),
     createdAt: timestamp("created_at", { withTimezone: true })

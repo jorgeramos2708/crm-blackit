@@ -92,10 +92,10 @@ afterEach(async () => {
   await pool.query("DELETE FROM contactos WHERE email LIKE $1", [
     `${tag}-%@test.local`,
   ]);
-  await pool.query("DELETE FROM companies WHERE nombre LIKE $1", [`${tag}-%`]);
   await pool.query("DELETE FROM oportunidades WHERE nombre LIKE $1", [
     `${tag}-%`,
   ]);
+  await pool.query("DELETE FROM companies WHERE nombre LIKE $1", [`${tag}-%`]);
   await pool.query("DELETE FROM pipelines WHERE nombre LIKE $1", [`${tag}-%`]);
   await pool.query("UPDATE users SET manager_id = NULL WHERE email LIKE $1", [
     `${tag}-%@test.local`,
@@ -175,11 +175,13 @@ async function createOpportunity(
   label: string,
 ): Promise<string> {
   const id = randomUUID();
-  await pool.query(
-    `INSERT INTO oportunidades(id, nombre, pipeline_id, stage_id, propietario_id)
-     VALUES ($1, $2, $3, $4, $5)`,
-    [id, `${tag}-${label}`, pipeline.pipelineId, pipeline.stageId, ownerId],
-  );
+  await withLegacyCommercialRows(pool, async (client) => {
+    await client.query(
+      `INSERT INTO oportunidades(id, nombre, pipeline_id, stage_id, propietario_id)
+       VALUES ($1, $2, $3, $4, $5)`,
+      [id, `${tag}-${label}`, pipeline.pipelineId, pipeline.stageId, ownerId],
+    );
+  });
   return id;
 }
 
@@ -202,11 +204,13 @@ async function createBudget(
   label: string,
 ): Promise<string> {
   const id = randomUUID();
-  await pool.query(
-    `INSERT INTO presupuestos(id, folio, oportunidad_id)
-     VALUES ($1, $2, $3)`,
-    [id, `${tag}-${label}`.slice(0, 30), opportunityId],
-  );
+  await withLegacyCommercialRows(pool, async (client) => {
+    await client.query(
+      `INSERT INTO presupuestos(id, folio, oportunidad_id)
+       VALUES ($1, $2, $3)`,
+      [id, `${tag}-${label}`.slice(0, 30), opportunityId],
+    );
+  });
   return id;
 }
 
@@ -292,6 +296,24 @@ async function createCompany(label: string): Promise<string> {
     ]);
   });
   return id;
+}
+
+async function attachOpportunityCompany(
+  opportunityId: string,
+  tenantId: string,
+  ownerId: string,
+  label: string,
+): Promise<string> {
+  const companyId = randomUUID();
+  await pool.query(
+    "INSERT INTO companies(id, tenant_id, propietario_id, nombre) VALUES ($1, $2, $3, $4)",
+    [companyId, tenantId, ownerId, `${tag}-${label}`],
+  );
+  await pool.query("UPDATE oportunidades SET empresa_id = $2 WHERE id = $1", [
+    opportunityId,
+    companyId,
+  ]);
+  return companyId;
 }
 
 async function createFile(
@@ -810,6 +832,12 @@ describe("T005B1 presupuestos", () => {
       crossTenant,
       unassigned,
     } = await createFixture();
+    await attachOpportunityCompany(
+      descendant,
+      manager.tenantId,
+      manager.id,
+      "quote-create-company",
+    );
 
     const allowed = await postBudget(manager, descendant);
     expect(allowed.statusCode, allowed.body).toBe(201);
@@ -819,7 +847,7 @@ describe("T005B1 presupuestos", () => {
       [manager, otherBranch, 404],
       [manager, crossTenant, 404],
       [manager, unassigned, 404],
-      [manager, null, 403],
+      [manager, null, 400],
       [admon, descendant, 403],
       [admin, crossTenant, 404],
     ] as const) {
@@ -827,11 +855,12 @@ describe("T005B1 presupuestos", () => {
       expect(denied.statusCode, denied.body).toBe(expected);
     }
 
-    for (const opportunityId of [unassigned, null]) {
-      const legacy = await postBudget(admin, opportunityId);
-      expect(legacy.statusCode, legacy.body).toBe(201);
-      expect(legacy.json().oportunidadId).toBe(opportunityId);
-    }
+    const unresolvedParent = await postBudget(admin, unassigned);
+    expect(unresolvedParent.statusCode, unresolvedParent.body).toBe(409);
+    expect(unresolvedParent.json().code).toBe("PARENT_RELATION_CONFLICT");
+    const missingParent = await postBudget(admin, null);
+    expect(missingParent.statusCode, missingParent.body).toBe(400);
+    expect(missingParent.json().code).toBe("OPPORTUNITY_REQUIRED");
   });
 
   it("update exige cotización actual y oportunidad destino dentro de alcance", async () => {
@@ -850,6 +879,12 @@ describe("T005B1 presupuestos", () => {
     const cross = await createBudget(crossTenant, "cross");
     const orphan = await createBudget(unassigned, "orphan");
     const legacy = await createBudget(null, "legacy");
+    await attachOpportunityCompany(
+      descendant,
+      manager.tenantId,
+      manager.id,
+      "quote-update-company",
+    );
 
     const updated = await app.inject({
       method: "PUT",
@@ -865,12 +900,12 @@ describe("T005B1 presupuestos", () => {
       [manager, orphan, undefined, 404],
       [manager, legacy, undefined, 404],
       [admon, visible, undefined, 403],
-      [manager, visible, otherBranch, 404],
-      [manager, visible, crossTenant, 404],
-      [manager, visible, unassigned, 404],
-      [manager, visible, null, 403],
+      [manager, visible, otherBranch, 400],
+      [manager, visible, crossTenant, 400],
+      [manager, visible, unassigned, 400],
+      [manager, visible, null, 400],
       [admin, cross, undefined, 404],
-      [admin, visible, crossTenant, 404],
+      [admin, visible, crossTenant, 400],
     ] as const) {
       const denied = await app.inject({
         method: "PUT",
@@ -884,18 +919,21 @@ describe("T005B1 presupuestos", () => {
       expect(denied.statusCode, denied.body).toBe(expected);
     }
 
-    for (const [id, payload] of [
-      [legacy, { notas: `${tag}-admin-legacy` }],
-      [visible, { oportunidadId: null }],
-    ] as const) {
-      const allowed = await app.inject({
-        method: "PUT",
-        url: `/api/presupuestos/${id}`,
-        headers: { cookie: cookie(admin) },
-        payload,
-      });
-      expect(allowed.statusCode, allowed.body).toBe(200);
-    }
+    const allowedLegacy = await app.inject({
+      method: "PUT",
+      url: `/api/presupuestos/${legacy}`,
+      headers: { cookie: cookie(admin) },
+      payload: { notas: `${tag}-admin-legacy` },
+    });
+    expect(allowedLegacy.statusCode, allowedLegacy.body).toBe(200);
+    const adminUnlink = await app.inject({
+      method: "PUT",
+      url: `/api/presupuestos/${visible}`,
+      headers: { cookie: cookie(admin) },
+      payload: { oportunidadId: null },
+    });
+    expect(adminUnlink.statusCode, adminUnlink.body).toBe(400);
+    expect(adminUnlink.json().code).toBe("RELATION_CONFLICT");
   });
 
   it("delete queda restringido a Admin y al mismo padre visible", async () => {
@@ -1450,6 +1488,12 @@ describe("T005B1 comentarios y actividades", () => {
     expect(task.statusCode, task.body).toBe(201);
     expect(task.json().asignadoId).toBe(otherSales.id);
 
+    await attachOpportunityCompany(
+      otherBranch,
+      manager.tenantId,
+      manager.id,
+      "off-quote-company",
+    );
     const budget = await postBudget(manager, otherBranch);
     expect(budget.statusCode, budget.body).toBe(201);
     const file = await createFile(

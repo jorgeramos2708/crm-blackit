@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import Fastify, { type FastifyInstance } from "fastify";
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 import { pool } from "./test/setup.js";
+import { withLegacyCommercialRows } from "./test/commercialFixtures.js";
 import { registerAuthRoutes } from "./routes/index.js";
 import { generateToken } from "./services/auth.js";
 
@@ -32,6 +33,7 @@ afterEach(async () => {
   await pool.query("DELETE FROM oportunidades WHERE nombre LIKE $1", [
     `${tag}-%`,
   ]);
+  await pool.query("DELETE FROM companies WHERE nombre LIKE $1", [`${tag}-%`]);
   await pool.query("DELETE FROM pipelines WHERE nombre LIKE $1", [`${tag}-%`]);
   await pool.query(
     "DELETE FROM equipo_miembros WHERE equipo_id IN (SELECT id FROM equipos WHERE nombre LIKE $1)",
@@ -110,17 +112,31 @@ async function createPipeline(): Promise<{
   return { pipelineId, stageId };
 }
 
+async function createCompanyForOwner(
+  owner: Actor,
+  label: string,
+): Promise<string> {
+  const id = randomUUID();
+  await pool.query(
+    "INSERT INTO companies(id, tenant_id, propietario_id, nombre) VALUES ($1, $2, $3, $4)",
+    [id, owner.tenantId, owner.id, `${tag}-${label}`],
+  );
+  return id;
+}
+
 async function createOpportunity(
   pipeline: { pipelineId: string; stageId: string },
   ownerId: string | null,
   label: string,
 ): Promise<string> {
   const id = randomUUID();
-  await pool.query(
-    `INSERT INTO oportunidades(id, nombre, pipeline_id, stage_id, propietario_id)
-     VALUES ($1, $2, $3, $4, $5)`,
-    [id, `${tag}-${label}`, pipeline.pipelineId, pipeline.stageId, ownerId],
-  );
+  await withLegacyCommercialRows(pool, async (client) => {
+    await client.query(
+      `INSERT INTO oportunidades(id, nombre, pipeline_id, stage_id, propietario_id)
+       VALUES ($1, $2, $3, $4, $5)`,
+      [id, `${tag}-${label}`, pipeline.pipelineId, pipeline.stageId, ownerId],
+    );
+  });
   return id;
 }
 
@@ -346,6 +362,14 @@ describe("T005A oportunidades con AUTH_SCOPE_V2", () => {
     const { tenantId, manager, sales, otherSales, cross, pipeline } =
       await createVisibilityFixture();
     const admon = await createUser(tenantId, "admon", "admon-create");
+    const managerCompany = await createCompanyForOwner(
+      manager,
+      "create-manager-company",
+    );
+    const salesCompany = await createCompanyForOwner(
+      sales,
+      "create-sales-company",
+    );
 
     const assigned = await app.inject({
       method: "POST",
@@ -356,6 +380,7 @@ describe("T005A oportunidades con AUTH_SCOPE_V2", () => {
         pipelineId: pipeline.pipelineId,
         stageId: pipeline.stageId,
         propietarioId: sales.id,
+        empresaId: managerCompany,
       },
     });
     expect(assigned.statusCode, assigned.body).toBe(201);
@@ -371,6 +396,7 @@ describe("T005A oportunidades con AUTH_SCOPE_V2", () => {
           pipelineId: pipeline.pipelineId,
           stageId: pipeline.stageId,
           propietarioId: ownerId,
+          empresaId: managerCompany,
         },
       });
       expect(denied.statusCode, denied.body).toBe(403);
@@ -385,6 +411,7 @@ describe("T005A oportunidades con AUTH_SCOPE_V2", () => {
         pipelineId: pipeline.pipelineId,
         stageId: pipeline.stageId,
         propietarioId: otherSales.id,
+        empresaId: salesCompany,
       },
     });
     expect(own.statusCode, own.body).toBe(201);
@@ -398,6 +425,7 @@ describe("T005A oportunidades con AUTH_SCOPE_V2", () => {
         nombre: `${tag}-created-admon`,
         pipelineId: pipeline.pipelineId,
         stageId: pipeline.stageId,
+        empresaId: managerCompany,
       },
     });
     expect(readOnly.statusCode, readOnly.body).toBe(403);
@@ -704,6 +732,10 @@ describe("T005A oportunidades con AUTH_SCOPE_V2", () => {
       expect(exported.body).toContain(`${tag}-${label}`);
     }
 
+    const managerCompany = await createCompanyForOwner(
+      manager,
+      "legacy-create-company",
+    );
     const created = await app.inject({
       method: "POST",
       url: "/api/oportunidades",
@@ -713,6 +745,7 @@ describe("T005A oportunidades con AUTH_SCOPE_V2", () => {
         pipelineId: pipeline.pipelineId,
         stageId: pipeline.stageId,
         propietarioId: sales.id,
+        empresaId: managerCompany,
       },
     });
     expect(created.statusCode, created.body).toBe(201);

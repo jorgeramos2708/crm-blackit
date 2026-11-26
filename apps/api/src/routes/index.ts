@@ -310,6 +310,7 @@ interface OportunidadesQuery {
   q?: string;
   stageId?: string;
   pipelineId?: string;
+  empresaId?: string;
   sortBy?: string;
   sortDir?: string;
   alcance?: string;
@@ -319,6 +320,7 @@ interface ContactosQuery {
   limit?: string;
   offset?: string;
   q?: string;
+  empresaId?: string;
   sortBy?: string;
   sortDir?: string;
   alcance?: string;
@@ -330,6 +332,8 @@ interface CreateOportunidadBody {
   pipelineId: string;
   stageId: string;
   contactoId?: string;
+  empresaId: string;
+  esPrincipal?: boolean;
   importe?: number;
   probabilidad?: number;
   ivaIncluido?: boolean;
@@ -343,6 +347,8 @@ interface UpdateOportunidadBody {
   pipelineId?: string;
   stageId?: string;
   contactoId?: string;
+  empresaId?: string;
+  esPrincipal?: boolean;
   importe?: number;
   probabilidad?: number;
   ivaIncluido?: boolean;
@@ -2601,10 +2607,12 @@ export async function registerAuthRoutes(app: FastifyInstance) {
           0,
           Number.parseInt(query.offset || "0", 10) || 0,
         );
-        const conditions = [
-          eq(commercialBackfillConflicts.tenantId, req.tenantId || ""),
-          eq(commercialBackfillConflicts.status, status),
-        ];
+        const conditions = [eq(commercialBackfillConflicts.status, status)];
+        if (req.user!.role !== "superadmin") {
+          conditions.push(
+            eq(commercialBackfillConflicts.tenantId, req.tenantId || ""),
+          );
+        }
         const data = await db
           .select()
           .from(commercialBackfillConflicts)
@@ -3074,6 +3082,7 @@ export async function registerAuthRoutes(app: FastifyInstance) {
           q,
           stageId,
           pipelineId,
+          empresaId,
           sortBy = "createdAt",
           sortDir = "desc",
           alcance,
@@ -3089,6 +3098,7 @@ export async function registerAuthRoutes(app: FastifyInstance) {
         if (stageId) conditions.push(eq(oportunidades.stageId, stageId));
         if (pipelineId)
           conditions.push(eq(oportunidades.pipelineId, pipelineId));
+        if (empresaId) conditions.push(eq(oportunidades.empresaId, empresaId));
         if (isAuthScopeV2Enabled()) {
           const scope = await resolveVisibilityScope(
             pool,
@@ -3160,6 +3170,43 @@ export async function registerAuthRoutes(app: FastifyInstance) {
       );
       if (errors.length)
         return res.code(400).send({ error: errors.join("; ") });
+      if (typeof body.empresaId !== "string" || !body.empresaId.trim()) {
+        return res.code(400).send({
+          error: "empresaId es obligatorio",
+          code: "EMPRESA_REQUIRED",
+        });
+      }
+      if (
+        !esUUID(body.empresaId) ||
+        !(await empresaParaContacto(body.empresaId, req))
+      ) {
+        return res.code(404).send({ error: "Empresa no encontrada" });
+      }
+      if (body.contactoId) {
+        if (!esUUID(body.contactoId)) {
+          return res.code(404).send({ error: "Contacto no encontrado" });
+        }
+        const contactConditions = [
+          eq(contactos.id, body.contactoId),
+          eq(contactos.tenantId, req.tenantId || ""),
+        ];
+        if (isAuthScopeV2Enabled()) {
+          contactConditions.push(...(await contactScopeConditions(req)));
+        }
+        const [contact] = await db
+          .select({ id: contactos.id, empresaId: contactos.empresaId })
+          .from(contactos)
+          .where(and(...contactConditions))
+          .limit(1);
+        if (!contact)
+          return res.code(404).send({ error: "Contacto no encontrado" });
+        if (contact.empresaId !== body.empresaId) {
+          return res.code(400).send({
+            error: "El contacto no pertenece a la empresa seleccionada",
+            code: "RELATION_CONFLICT",
+          });
+        }
+      }
       // Validar que stageId pertenece al pipelineId
       if (body.pipelineId && body.stageId) {
         const [stage] = await db
@@ -3198,18 +3245,40 @@ export async function registerAuthRoutes(app: FastifyInstance) {
         }
         propietarioId = scopedOwner;
       }
-      const [opp] = await db
-        .insert(oportunidades)
-        .values({
-          ...body,
-          custom,
-          propietarioId,
-          fechaCierreEstimada: body.fechaCierreEstimada
-            ? new Date(body.fechaCierreEstimada)
-            : undefined,
-          probabilidad: body.probabilidad ?? 50,
-        })
-        .returning();
+      let inserted: Array<typeof oportunidades.$inferSelect>;
+      try {
+        inserted = await db
+          .insert(oportunidades)
+          .values({
+            ...body,
+            custom,
+            propietarioId,
+            importeManual: body.importe ?? 0,
+            fechaCierreEstimada: body.fechaCierreEstimada
+              ? new Date(body.fechaCierreEstimada)
+              : undefined,
+            probabilidad: body.probabilidad ?? 50,
+          })
+          .returning();
+      } catch (err: any) {
+        const constraint =
+          err?.constraint_name ||
+          err?.constraint ||
+          err?.cause?.constraint_name ||
+          err?.cause?.constraint;
+        if (
+          (err?.code === "23505" || err?.cause?.code === "23505") &&
+          constraint === "oportunidades_one_principal_open_idx"
+        ) {
+          return res.code(409).send({
+            error:
+              "Ya existe una oportunidad principal abierta para esta empresa y pipeline",
+            code: "PRINCIPAL_CONFLICT",
+          });
+        }
+        throw err;
+      }
+      const opp = inserted[0];
       emitEvent("oportunidad.creada", {
         id: opp.id,
         nombre: opp.nombre,
@@ -3245,6 +3314,9 @@ export async function registerAuthRoutes(app: FastifyInstance) {
       ) => {
         const { custom: customInput, ...rawBody } = req.body;
         const body = stripReadonly(rawBody);
+        // importeManual es una fuente interna; sólo cambia junto a un importe
+        // manual permitido o mediante la migración, nunca por payload directo.
+        delete (body as Record<string, any>).importeManual;
         const scopeV2 = isAuthScopeV2Enabled();
         const actor = {
           id: req.user!.id,
@@ -3288,6 +3360,76 @@ export async function registerAuthRoutes(app: FastifyInstance) {
           });
         }
 
+        const targetEmpresaId =
+          body.empresaId !== undefined ? body.empresaId : oldOpp.empresaId;
+        const targetContactoId =
+          body.contactoId !== undefined ? body.contactoId : oldOpp.contactoId;
+        if (body.empresaId !== undefined) {
+          if (typeof body.empresaId !== "string" || !body.empresaId.trim()) {
+            return res.code(400).send({
+              error: "empresaId no puede quedar vacío",
+              code: "EMPRESA_REQUIRED",
+            });
+          }
+          if (
+            !esUUID(body.empresaId) ||
+            !(await empresaParaContacto(body.empresaId, req))
+          ) {
+            return res.code(404).send({ error: "Empresa no encontrada" });
+          }
+        }
+        if (
+          (body.empresaId !== undefined || body.contactoId !== undefined) &&
+          targetContactoId
+        ) {
+          if (!esUUID(targetContactoId)) {
+            return res.code(404).send({ error: "Contacto no encontrado" });
+          }
+          const contactConditions = [
+            eq(contactos.id, targetContactoId),
+            eq(contactos.tenantId, actor.tenantId),
+          ];
+          if (scopeV2)
+            contactConditions.push(...(await contactScopeConditions(req)));
+          const [contact] = await db
+            .select({ id: contactos.id, empresaId: contactos.empresaId })
+            .from(contactos)
+            .where(and(...contactConditions))
+            .limit(1);
+          if (!contact)
+            return res.code(404).send({ error: "Contacto no encontrado" });
+          if (!targetEmpresaId || contact.empresaId !== targetEmpresaId) {
+            return res.code(400).send({
+              error: "El contacto no pertenece a la empresa seleccionada",
+              code: "RELATION_CONFLICT",
+            });
+          }
+        }
+        if (
+          targetEmpresaId !== oldOpp.empresaId ||
+          targetContactoId !== oldOpp.contactoId
+        ) {
+          const [contradictoryQuote] = await db
+            .select({ id: presupuestos.id })
+            .from(presupuestos)
+            .where(
+              and(
+                eq(presupuestos.oportunidadId, oldOpp.id),
+                sql`(
+                  presupuestos.empresa_id IS DISTINCT FROM ${targetEmpresaId}::uuid
+                  OR presupuestos.contacto_id IS DISTINCT FROM ${targetContactoId}::uuid
+                )`,
+              ),
+            )
+            .limit(1);
+          if (contradictoryQuote) {
+            return res.code(409).send({
+              error: "El cambio contradice cotizaciones existentes",
+              code: "RELATION_CONFLICT",
+            });
+          }
+        }
+
         // Validar stageId pertenece al pipelineId si se está cambiando
         const targetPipelineId = body.pipelineId ?? oldOpp.pipelineId;
         if (body.stageId && body.stageId !== oldOpp.stageId) {
@@ -3312,6 +3454,25 @@ export async function registerAuthRoutes(app: FastifyInstance) {
           ...body,
           updatedAt: new Date(),
         };
+        if (body.importe !== undefined && body.importe !== oldOpp.importe) {
+          const [currentQuote] = await db
+            .select({ id: presupuestos.id })
+            .from(presupuestos)
+            .where(
+              and(
+                eq(presupuestos.oportunidadId, oldOpp.id),
+                eq(presupuestos.esVigente, true),
+              ),
+            )
+            .limit(1);
+          if (currentQuote) {
+            return res.code(409).send({
+              error: "El importe lo controla la cotización vigente",
+              code: "VALUE_MANAGED_BY_QUOTE",
+            });
+          }
+          updateData.importeManual = body.importe;
+        }
         if (customInput !== undefined) {
           const r = await sanitizeCustom("oportunidad", customInput);
           if (r.errors.length)
@@ -3370,11 +3531,31 @@ export async function registerAuthRoutes(app: FastifyInstance) {
           updateData.completadoEn =
             body.completadoEn === null ? null : new Date(body.completadoEn);
         }
-        const [opp] = await db
-          .update(oportunidades)
-          .set(updateData)
-          .where(and(...conditions))
-          .returning();
+        let opp: typeof oportunidades.$inferSelect | undefined;
+        try {
+          [opp] = await db
+            .update(oportunidades)
+            .set(updateData)
+            .where(and(...conditions))
+            .returning();
+        } catch (err: any) {
+          const constraint =
+            err?.constraint_name ||
+            err?.constraint ||
+            err?.cause?.constraint_name ||
+            err?.cause?.constraint;
+          if (
+            (err?.code === "23505" || err?.cause?.code === "23505") &&
+            constraint === "oportunidades_one_principal_open_idx"
+          ) {
+            return res.code(409).send({
+              error:
+                "Ya existe una oportunidad principal abierta para esta empresa y pipeline",
+              code: "PRINCIPAL_CONFLICT",
+            });
+          }
+          throw err;
+        }
         if (!opp) return res.code(404).send({ error: "No encontrada" });
 
         // Emit evento oportunidad_updated
@@ -3551,8 +3732,11 @@ export async function registerAuthRoutes(app: FastifyInstance) {
             "pipelineId",
             "stageId",
             "contactoId",
+            "empresaId",
+            "esPrincipal",
             "propietarioId",
             "importe",
+            "importeManual",
             "probabilidad",
             "fechaCierreEstimada",
             "completadoEn",
@@ -3716,6 +3900,7 @@ export async function registerAuthRoutes(app: FastifyInstance) {
           limit = "20",
           offset = "0",
           q,
+          empresaId,
           sortBy = "createdAt",
           sortDir = "desc",
           alcance,
@@ -3726,6 +3911,18 @@ export async function registerAuthRoutes(app: FastifyInstance) {
             or(
               ilike(contactos.nombre, `%${q}%`),
               ilike(contactos.email, `%${q}%`),
+            ),
+          );
+        }
+        if (empresaId) {
+          conditions.push(
+            or(
+              eq(contactos.empresaId, empresaId),
+              sql`EXISTS (
+                SELECT 1 FROM public.contact_companies AS filter_contact_company
+                WHERE filter_contact_company.contact_id = contactos.id
+                  AND filter_contact_company.company_id = ${empresaId}::uuid
+              )`,
             ),
           );
         }
@@ -4345,21 +4542,48 @@ export async function registerAuthRoutes(app: FastifyInstance) {
       };
     }
 
+    // Regla T009: presupuestos.es_vigente identifica la única cotización aceptada
+    // vigente. importe_manual conserva la captura del usuario; importe es la
+    // proyección consumida por CRM/reportes y se sincroniza en la misma transacción.
+    async function synchronizeOpportunityValue(tx: any, opportunityId: string) {
+      const [current] = await tx
+        .select({ total: presupuestos.total })
+        .from(presupuestos)
+        .where(
+          and(
+            eq(presupuestos.oportunidadId, opportunityId),
+            eq(presupuestos.esVigente, true),
+          ),
+        )
+        .limit(1);
+      await tx
+        .update(oportunidades)
+        .set({
+          importe: current
+            ? current.total
+            : sql`${oportunidades.importeManual}`,
+          updatedAt: new Date(),
+        })
+        .where(eq(oportunidades.id, opportunityId));
+    }
+
     app.get(
       "/api/presupuestos",
       async (
         req: FastifyRequest<{
           Querystring: {
             oportunidadId?: string;
+            empresaId?: string;
             estado?: string;
             limit?: string;
           };
         }>,
       ) => {
-        const { oportunidadId, estado, limit = "50" } = req.query;
+        const { oportunidadId, empresaId, estado, limit = "50" } = req.query;
         const conditions = [];
         if (oportunidadId)
           conditions.push(eq(presupuestos.oportunidadId, oportunidadId));
+        if (empresaId) conditions.push(eq(presupuestos.empresaId, empresaId));
         if (estado) conditions.push(eq(presupuestos.estado, estado));
         if (isAuthScopeV2Enabled()) {
           const actor = {
@@ -4475,44 +4699,91 @@ export async function registerAuthRoutes(app: FastifyInstance) {
         validez?: string;
         notas?: string;
       };
-      if (isAuthScopeV2Enabled()) {
-        const actor = {
-          id: req.user!.id,
-          role: req.user!.role,
-          tenantId: req.tenantId || "",
-        };
-        if (!canPerformScopeAction(actor, "create")) {
-          return res.code(403).send({
-            error: "Acción no permitida para este rol",
-            code: "FORBIDDEN",
-          });
-        }
-        if (body.oportunidadId) {
-          if (!esUUID(body.oportunidadId)) {
-            return res.code(404).send({ error: "Oportunidad no encontrada" });
-          }
-          const scope = await resolveVisibilityScope(pool, actor);
-          const [parent] = await db
-            .select({ id: oportunidades.id })
-            .from(oportunidades)
-            .where(
-              and(
-                eq(oportunidades.id, body.oportunidadId),
-                buildOwnerVisibilityCondition(
-                  oportunidades.propietarioId,
-                  scope,
-                ),
-              ),
-            )
-            .limit(1);
-          if (!parent) {
-            return res.code(404).send({ error: "Oportunidad no encontrada" });
-          }
-        } else if (!canPerformScopeAction(actor, "read_unassigned")) {
-          return res.code(403).send({
-            error: "Cotización sin oportunidad: solo Admin",
-            code: "FORBIDDEN",
-          });
+      if (
+        typeof body.oportunidadId !== "string" ||
+        !body.oportunidadId.trim()
+      ) {
+        return res.code(400).send({
+          error: "oportunidadId es obligatorio",
+          code: "OPPORTUNITY_REQUIRED",
+        });
+      }
+      if (!esUUID(body.oportunidadId)) {
+        return res.code(404).send({ error: "Oportunidad no encontrada" });
+      }
+      const actor = {
+        id: req.user!.id,
+        role: req.user!.role,
+        tenantId: req.tenantId || "",
+      };
+      const scopeV2 = isAuthScopeV2Enabled();
+      if (scopeV2 && !canPerformScopeAction(actor, "create")) {
+        return res.code(403).send({
+          error: "Acción no permitida para este rol",
+          code: "FORBIDDEN",
+        });
+      }
+      const parentConditions = [eq(oportunidades.id, body.oportunidadId)];
+      if (scopeV2) {
+        const scope = await resolveVisibilityScope(pool, actor);
+        parentConditions.push(
+          buildOwnerVisibilityCondition(oportunidades.propietarioId, scope),
+        );
+      }
+      const [parent] = await db
+        .select({
+          id: oportunidades.id,
+          empresaId: oportunidades.empresaId,
+          contactoId: oportunidades.contactoId,
+        })
+        .from(oportunidades)
+        .where(and(...parentConditions))
+        .limit(1);
+      if (!parent) {
+        return res.code(404).send({ error: "Oportunidad no encontrada" });
+      }
+      if (!parent.empresaId) {
+        return res.code(409).send({
+          error: "La oportunidad debe tener empresa antes de cotizar",
+          code: "PARENT_RELATION_CONFLICT",
+        });
+      }
+      if (
+        (body.empresaId && body.empresaId !== parent.empresaId) ||
+        (body.contactoId && body.contactoId !== parent.contactoId)
+      ) {
+        return res.code(400).send({
+          error:
+            "La cotización debe heredar empresa y contacto de la oportunidad",
+          code: "RELATION_CONFLICT",
+        });
+      }
+      const [parentCompany] = await db
+        .select({ id: companies.id })
+        .from(companies)
+        .where(
+          and(
+            eq(companies.id, parent.empresaId),
+            eq(companies.tenantId, actor.tenantId),
+          ),
+        )
+        .limit(1);
+      if (!parentCompany) {
+        return res.code(404).send({ error: "Empresa no encontrada" });
+      }
+      if (parent.contactoId) {
+        const [parentContact] = await db
+          .select({ id: contactos.id })
+          .from(contactos)
+          .where(
+            and(
+              eq(contactos.id, parent.contactoId),
+              eq(contactos.tenantId, actor.tenantId),
+            ),
+          )
+          .limit(1);
+        if (!parentContact) {
+          return res.code(404).send({ error: "Contacto no encontrado" });
         }
       }
       const items = (body.items || []).map((it) => ({
@@ -4531,41 +4802,72 @@ export async function registerAuthRoutes(app: FastifyInstance) {
         body.descuento,
         body.aplicaIva ?? false,
       );
-      const year = new Date().getFullYear();
-      // Usar secuencia atómica por año para evitar race conditions
-      await db.execute(sql`
-        CREATE SEQUENCE IF NOT EXISTS presupuestos_folio_seq_${sql.raw(year.toString())} START 1
-      `);
-      const [{ nextval: seqNum }] = await db
-        .select({
-          nextval: sql`nextval('presupuestos_folio_seq_${sql.raw(year.toString())}')`,
-        })
-        .from(sql`generate_series(1,1)`);
-      const folio = `COT-${year}-${String(Number(seqNum)).padStart(4, "0")}`;
-      const [p] = await db
-        .insert(presupuestos)
-        .values({
-          folio,
-          oportunidadId: body.oportunidadId || null,
-          contactoId: body.contactoId || null,
-          empresaId: body.empresaId || null,
-          items,
-          subtotal: calc.subtotal,
-          descuento: calc.descuentoPct,
-          impuestos: calc.impuestos,
-          aplicaIva: body.aplicaIva ?? false,
-          total: calc.total,
-          estado: body.estado || "borrador",
-          validez: body.validez ? new Date(body.validez) : null,
-          notas: body.notas || null,
-        })
-        .returning();
+      const p = await db.transaction(async (tx) => {
+        const nextEstado = body.estado || "borrador";
+        if (nextEstado === "aceptado") {
+          // Aceptar una cotización nueva sustituye explícitamente a la anterior:
+          // queda enviada (histórico), nunca hay dos fuentes vigentes.
+          await tx
+            .update(presupuestos)
+            .set({ estado: "enviado", esVigente: false, updatedAt: new Date() })
+            .where(
+              and(
+                eq(presupuestos.oportunidadId, parent.id),
+                eq(presupuestos.estado, "aceptado"),
+              ),
+            );
+        }
+        const year = new Date().getFullYear();
+        await tx.execute(sql`
+          CREATE SEQUENCE IF NOT EXISTS presupuestos_folio_seq_${sql.raw(year.toString())} START 1
+        `);
+        // Adopta folios históricos: la secuencia puede existir pero quedar
+        // detrás del máximo persistido tras restores/cargas externas.
+        await tx.execute(sql`
+          SELECT setval(
+            ${`presupuestos_folio_seq_${year}`}::regclass,
+            COALESCE((
+              SELECT MAX(substring(folio from '[0-9]+$')::int)
+              FROM presupuestos WHERE folio LIKE ${`COT-${year}-%`}
+            ), 0) + 1,
+            false
+          )
+        `);
+        const [{ nextval: seqNum }] = await tx
+          .select({
+            nextval: sql`nextval('presupuestos_folio_seq_${sql.raw(year.toString())}')`,
+          })
+          .from(sql`generate_series(1,1)`);
+        const folio = `COT-${year}-${String(Number(seqNum)).padStart(4, "0")}`;
+        const [created] = await tx
+          .insert(presupuestos)
+          .values({
+            folio,
+            oportunidadId: parent.id,
+            contactoId: parent.contactoId,
+            empresaId: parent.empresaId,
+            items,
+            subtotal: calc.subtotal,
+            descuento: calc.descuentoPct,
+            impuestos: calc.impuestos,
+            aplicaIva: body.aplicaIva ?? false,
+            total: calc.total,
+            estado: nextEstado,
+            esVigente: nextEstado === "aceptado",
+            validez: body.validez ? new Date(body.validez) : null,
+            notas: body.notas || null,
+          })
+          .returning();
+        await synchronizeOpportunityValue(tx, parent.id);
+        return created;
+      });
       return res.code(201).send(p);
     });
 
     app.put("/api/presupuestos/:id", async (req, res) => {
       const raw = stripReadonly(req.body as Record<string, any>);
       delete raw.folio;
+      delete raw.esVigente;
       const scopeV2 = isAuthScopeV2Enabled();
       const actor = {
         id: req.user!.id,
@@ -4602,6 +4904,59 @@ export async function registerAuthRoutes(app: FastifyInstance) {
         .where(and(...currentConditions))
         .limit(1);
       if (!current) return res.code(404).send({ error: "No encontrado" });
+      const currentParentId = current.oportunidadId;
+      if (currentParentId) {
+        const [parent] = await db
+          .select({
+            id: oportunidades.id,
+            empresaId: oportunidades.empresaId,
+            contactoId: oportunidades.contactoId,
+            companyTenantId: companies.tenantId,
+            contactTenantId: contactos.tenantId,
+          })
+          .from(oportunidades)
+          .leftJoin(companies, eq(companies.id, oportunidades.empresaId))
+          .leftJoin(contactos, eq(contactos.id, oportunidades.contactoId))
+          .where(eq(oportunidades.id, currentParentId))
+          .limit(1);
+        if (!parent) {
+          return res.code(404).send({ error: "Oportunidad no encontrada" });
+        }
+        if (actor.role !== "superadmin") {
+          const companyMismatch =
+            parent.empresaId && parent.companyTenantId !== actor.tenantId;
+          const contactMismatch =
+            parent.contactoId && parent.contactTenantId !== actor.tenantId;
+          const hasTenantEvidence =
+            (parent.empresaId && parent.companyTenantId === actor.tenantId) ||
+            (parent.contactoId && parent.contactTenantId === actor.tenantId);
+          if (
+            companyMismatch ||
+            contactMismatch ||
+            (!hasTenantEvidence &&
+              scopeV2 &&
+              !canPerformScopeAction(actor, "read_unassigned"))
+          ) {
+            return res.code(404).send({ error: "Oportunidad no encontrada" });
+          }
+        }
+        const contradictory =
+          (raw.oportunidadId !== undefined &&
+            raw.oportunidadId !== parent.id) ||
+          (raw.empresaId !== undefined && raw.empresaId !== parent.empresaId) ||
+          (raw.contactoId !== undefined &&
+            (raw.contactoId || null) !== parent.contactoId);
+        if (contradictory) {
+          return res.code(400).send({
+            error:
+              "La cotización debe conservar la oportunidad y heredar su empresa/contacto",
+            code: "RELATION_CONFLICT",
+          });
+        }
+        raw.oportunidadId = parent.id;
+        raw.empresaId = parent.empresaId;
+        raw.contactoId = parent.contactoId;
+      }
       if (visibilityScope && raw.oportunidadId !== undefined) {
         if (raw.oportunidadId) {
           if (!esUUID(raw.oportunidadId)) {
@@ -4648,26 +5003,47 @@ export async function registerAuthRoutes(app: FastifyInstance) {
         raw.descuento !== undefined ? raw.descuento : current.descuento,
         aplicaIva,
       );
-      const [p] = await db
-        .update(presupuestos)
-        .set({
-          ...raw,
-          items,
-          subtotal: calc.subtotal,
-          total: calc.total,
-          descuento: calc.descuentoPct,
-          impuestos: calc.impuestos,
-          aplicaIva,
-          validez:
-            raw.validez !== undefined
-              ? raw.validez
-                ? new Date(raw.validez)
-                : null
-              : current.validez,
-          updatedAt: new Date(),
-        })
-        .where(and(...currentConditions))
-        .returning();
+      const nextEstado = raw.estado !== undefined ? raw.estado : current.estado;
+      const p = await db.transaction(async (tx) => {
+        if (nextEstado === "aceptado" && currentParentId) {
+          await tx
+            .update(presupuestos)
+            .set({ estado: "enviado", esVigente: false, updatedAt: new Date() })
+            .where(
+              and(
+                eq(presupuestos.oportunidadId, currentParentId!),
+                eq(presupuestos.estado, "aceptado"),
+                ne(presupuestos.id, current.id),
+              ),
+            );
+        }
+        const [updated] = await tx
+          .update(presupuestos)
+          .set({
+            ...raw,
+            items,
+            subtotal: calc.subtotal,
+            total: calc.total,
+            descuento: calc.descuentoPct,
+            impuestos: calc.impuestos,
+            aplicaIva,
+            estado: nextEstado,
+            esVigente: nextEstado === "aceptado",
+            validez:
+              raw.validez !== undefined
+                ? raw.validez
+                  ? new Date(raw.validez)
+                  : null
+                : current.validez,
+            updatedAt: new Date(),
+          })
+          .where(and(...currentConditions))
+          .returning();
+        if (currentParentId) {
+          await synchronizeOpportunityValue(tx, currentParentId);
+        }
+        return updated;
+      });
       return p;
     });
 
@@ -4695,10 +5071,19 @@ export async function registerAuthRoutes(app: FastifyInstance) {
           ),
         );
       }
-      const deleted = await db
-        .delete(presupuestos)
-        .where(and(...conditions))
-        .returning({ id: presupuestos.id });
+      const deleted = await db.transaction(async (tx) => {
+        const rows = await tx
+          .delete(presupuestos)
+          .where(and(...conditions))
+          .returning({
+            id: presupuestos.id,
+            oportunidadId: presupuestos.oportunidadId,
+          });
+        if (rows[0]?.oportunidadId) {
+          await synchronizeOpportunityValue(tx, rows[0].oportunidadId);
+        }
+        return rows;
+      });
       if (scopeV2 && !deleted.length) {
         return res.code(404).send({ error: "No encontrado" });
       }
@@ -4810,7 +5195,50 @@ export async function registerAuthRoutes(app: FastifyInstance) {
           .from(contactCompanies)
           .innerJoin(contactos, eq(contactCompanies.contactId, contactos.id))
           .where(and(...memberConditions));
-        return { ...company, contactos: members.map((m) => m.contacto) };
+        const opportunityConditions = [eq(oportunidades.empresaId, company.id)];
+        const quoteConditions = [eq(presupuestos.empresaId, company.id)];
+        if (isAuthScopeV2Enabled()) {
+          const actor = operationalActor(req);
+          const scope = await resolveVisibilityScope(pool, actor);
+          opportunityConditions.push(
+            buildOwnerVisibilityCondition(oportunidades.propietarioId, scope),
+          );
+          quoteConditions.push(
+            buildPresupuestoVisibilityCondition(
+              presupuestos.oportunidadId,
+              scope,
+              canPerformScopeAction(actor, "read_unassigned"),
+            ),
+          );
+        }
+        const companyOpportunities = await db
+          .select()
+          .from(oportunidades)
+          .where(and(...opportunityConditions))
+          .orderBy(desc(oportunidades.createdAt))
+          .limit(500);
+        const companyQuotes = await db
+          .select()
+          .from(presupuestos)
+          .where(and(...quoteConditions))
+          .orderBy(desc(presupuestos.createdAt))
+          .limit(500);
+        const principal = companyOpportunities.find(
+          (row) =>
+            row.esPrincipal && (row.estadoCierre || "abierto") === "abierto",
+        );
+        return {
+          ...company,
+          contactos: members.map((m) => m.contacto),
+          oportunidades: companyOpportunities,
+          cotizaciones: companyQuotes,
+          resumen: {
+            oportunidadPrincipalId: principal?.id || null,
+            importePrincipal: principal?.importe ?? 0,
+            totalOportunidades: companyOpportunities.length,
+            totalCotizaciones: companyQuotes.length,
+          },
+        };
       },
     );
 
@@ -5712,8 +6140,20 @@ export async function registerAuthRoutes(app: FastifyInstance) {
       },
     );
 
-    // Archivos (MinIO): vinculados a contacto, empresa u oportunidad
-    const ARCHIVO_ENTIDADES = ["contacto", "empresa", "oportunidad"];
+    // Archivos (MinIO): vinculados a contacto, empresa, oportunidad o cotización
+    const ARCHIVO_ENTIDADES = [
+      "contacto",
+      "empresa",
+      "oportunidad",
+      "presupuesto",
+    ];
+    const ARCHIVO_COTIZACION_MIMES = new Set([
+      "application/pdf",
+      "image/png",
+      "image/jpeg",
+      "image/webp",
+      "image/gif",
+    ]);
     app.get(
       "/api/archivos",
       async (
@@ -5775,7 +6215,16 @@ export async function registerAuthRoutes(app: FastifyInstance) {
       if (!ARCHIVO_ENTIDADES.includes(entityType) || !entityId) {
         return res.code(400).send({
           error:
-            "entityType (contacto|empresa|oportunidad) y entityId requeridos",
+            "entityType (contacto|empresa|oportunidad|presupuesto) y entityId requeridos",
+        });
+      }
+      if (
+        entityType === "presupuesto" &&
+        !ARCHIVO_COTIZACION_MIMES.has(file.mimetype || "")
+      ) {
+        return res.code(400).send({
+          error: "Archivos de cotización: sólo PDF o imagen",
+          code: "FILE_TYPE_INVALID",
         });
       }
       if (isAuthScopeV2Enabled()) {

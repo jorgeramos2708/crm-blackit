@@ -3,6 +3,12 @@ import { mount, flushPromises } from "@vue/test-utils";
 import { createPinia, setActivePinia } from "pinia";
 import { nextTick } from "vue";
 
+const route = { query: {} as Record<string, string> };
+vi.mock("vue-router", async (importOriginal) => ({
+  ...(await importOriginal()),
+  useRoute: () => route,
+}));
+
 vi.mock("axios", () => ({
   default: {
     get: vi.fn(),
@@ -140,6 +146,7 @@ describe("Contactos", () => {
   beforeEach(() => {
     setActivePinia(createPinia());
     vi.clearAllMocks();
+    route.query = {};
     estadoToasts.items.value = [];
     mockedPost.mockResolvedValue({ data: { id: "new-contact" } });
     mockedPut.mockResolvedValue({ data: { id: "contact-1" } });
@@ -348,5 +355,16 @@ describe("Contactos", () => {
     await flushPromises();
     await new Promise((resolve) => setTimeout(resolve, 350));
     expect(document.body.querySelector(".modal-shell")).toBeNull();
+  });
+
+  it("abre el alta precargada desde la ficha 360° de empresa", async () => {
+    route.query = { empresaId: companies[0].id, crear: "1" };
+    mountContactos({ lista: [] });
+    await flushPromises();
+    expect(
+      document.body.querySelector('[data-testid="contacto-form"]'),
+    ).not.toBeNull();
+    expect(control("empresaId").value).toBe(companies[0].id);
+    expect(control("propietarioId").value).toBe(admin.id);
   });
 });

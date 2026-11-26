@@ -90,6 +90,36 @@ async function allowLegacyCommercialRows() {
   await pool.query(
     "ALTER TABLE public.companies DROP CONSTRAINT IF EXISTS companies_commercial_required_check",
   );
+  await allowLegacyCommercialRelations(false);
+}
+
+async function allowLegacyCommercialRelations(removeHistory = true) {
+  if (removeHistory) {
+    await pool.query(
+      "DELETE FROM public.schema_migrations WHERE version = '004'",
+    );
+  }
+  await pool.query(
+    "ALTER TABLE public.oportunidades DROP CONSTRAINT IF EXISTS oportunidades_empresa_required_check",
+  );
+  await pool.query(
+    "ALTER TABLE public.presupuestos DROP CONSTRAINT IF EXISTS presupuestos_opportunity_required_check",
+  );
+  await pool.query(
+    "ALTER TABLE public.presupuestos DROP CONSTRAINT IF EXISTS presupuestos_current_state_check",
+  );
+  await pool.query(
+    "DROP INDEX IF EXISTS public.presupuestos_one_current_per_opportunity_idx",
+  );
+  await pool.query(
+    "DROP INDEX IF EXISTS public.oportunidades_one_principal_open_idx",
+  );
+  await pool.query(
+    "DROP TRIGGER IF EXISTS oportunidades_empresa_required_insert ON public.oportunidades",
+  );
+  await pool.query(
+    "DROP TRIGGER IF EXISTS presupuestos_opportunity_required_insert ON public.presupuestos",
+  );
 }
 
 describeMigration("historial del bootstrap", () => {
@@ -116,7 +146,7 @@ describeMigration("historial del bootstrap", () => {
        FROM public.schema_migrations
        ORDER BY version`,
     );
-    expect(history.rows).toHaveLength(3);
+    expect(history.rows).toHaveLength(4);
     expect(history.rows[0]).toMatchObject({
       version: "001",
       name: "bootstrap",
@@ -128,6 +158,10 @@ describeMigration("historial del bootstrap", () => {
     expect(history.rows[2]).toMatchObject({
       version: "003",
       name: "commercial_fields_ownership",
+    });
+    expect(history.rows[3]).toMatchObject({
+      version: "004",
+      name: "commercial_relations",
     });
     for (const row of history.rows) {
       expect(row.checksum).toMatch(/^[a-f0-9]{64}$/);
@@ -328,7 +362,7 @@ describeMigration("historial del bootstrap", () => {
     const history = await pool.query(
       "SELECT count(*)::int AS count FROM public.schema_migrations",
     );
-    expect(history.rows[0].count).toBe(3);
+    expect(history.rows[0].count).toBe(4);
   }, 120_000);
 
   it("exige el admin explícito, mapea legado y audita roles desconocidos", async () => {
@@ -906,5 +940,321 @@ describeMigration("historial del bootstrap", () => {
       registered: 1,
     });
     expect((await runMigration()).code).toBe(0);
+  }, 120_000);
+
+  it("backfill 004 vincula sólo empresas unívocas, hereda cotizaciones y registra ambiguos sin duplicarlos", async () => {
+    expect((await runMigration()).code).toBe(0);
+    await allowLegacyCommercialRelations();
+    const tenantId = randomUUID();
+    const ownerId = randomUUID();
+    const companyA = randomUUID();
+    const companyB = randomUUID();
+    const contactA = randomUUID();
+    const pipelineId = randomUUID();
+    const stageId = randomUUID();
+    const uniqueOpp = randomUUID();
+    const ambiguousOpp = randomUUID();
+    const missingOpp = randomUUID();
+    await pool.query(
+      "INSERT INTO public.tenants(id, nombre, subdominio) VALUES ($1, 'T009 relations', $2)",
+      [tenantId, `t009-${tenantId.slice(0, 8)}`],
+    );
+    await pool.query(
+      `INSERT INTO public.users(id, email, password_hash, name, role, tenant_id)
+       VALUES ($1, $2, 'unused', 'Owner', 'admin', $3)`,
+      [ownerId, `t009-${ownerId}@test.local`, tenantId],
+    );
+    for (const [id, nombre] of [
+      [companyA, "Company A"],
+      [companyB, "Company B"],
+    ] as const) {
+      await pool.query(
+        "INSERT INTO public.companies(id, tenant_id, propietario_id, nombre) VALUES ($1, $2, $3, $4)",
+        [id, tenantId, ownerId, nombre],
+      );
+    }
+    await pool.query(
+      `INSERT INTO public.contactos(id, tenant_id, empresa_id, propietario_id, nombre, cargo, email, telefono)
+       VALUES ($1, $2, $3, $4, 'Contact A', 'CTO', $5, '+525****5678')`,
+      [contactA, tenantId, companyA, ownerId, `${contactA}@test.local`],
+    );
+    await pool.query(
+      "INSERT INTO public.contact_companies(contact_id, company_id) VALUES ($1, $2)",
+      [contactA, companyA],
+    );
+    await pool.query(
+      "INSERT INTO public.pipelines(id, nombre) VALUES ($1, 'T009')",
+      [pipelineId],
+    );
+    await pool.query(
+      "INSERT INTO public.pipeline_stages(id, pipeline_id, nombre) VALUES ($1, $2, 'Nuevo')",
+      [stageId, pipelineId],
+    );
+    for (const [id, contactId, importe] of [
+      [uniqueOpp, contactA, 100],
+      [ambiguousOpp, null, 200],
+      [missingOpp, null, 300],
+    ] as const) {
+      await pool.query(
+        `INSERT INTO public.oportunidades(id, nombre, pipeline_id, stage_id, contacto_id, propietario_id, importe, importe_manual)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $7)`,
+        [id, `Opp ${id}`, pipelineId, stageId, contactId, ownerId, importe],
+      );
+    }
+    await pool.query(
+      "INSERT INTO public.presupuestos(folio, oportunidad_id, total) VALUES ('T009-INHERIT', $1, 120)",
+      [uniqueOpp],
+    );
+    for (const [folio, companyId] of [
+      ["T009-AMBIG-A", companyA],
+      ["T009-AMBIG-B", companyB],
+    ] as const) {
+      await pool.query(
+        "INSERT INTO public.presupuestos(folio, oportunidad_id, empresa_id, total) VALUES ($1, $2, $3, 200)",
+        [folio, ambiguousOpp, companyId],
+      );
+    }
+
+    const migrated = await runMigration("", {
+      COMMERCIAL_BACKFILL_BATCH_SIZE: "1",
+    });
+    expect(migrated.code, migrated.stderr).toBe(0);
+    const opportunities = Object.fromEntries(
+      (
+        await pool.query(
+          "SELECT id, empresa_id, importe, importe_manual FROM public.oportunidades WHERE id = ANY($1::uuid[])",
+          [[uniqueOpp, ambiguousOpp, missingOpp]],
+        )
+      ).rows.map((row) => [row.id, row]),
+    );
+    expect(opportunities[uniqueOpp]).toMatchObject({
+      empresa_id: companyA,
+      importe: 100,
+      importe_manual: 100,
+    });
+    expect(opportunities[ambiguousOpp].empresa_id).toBeNull();
+    expect(opportunities[missingOpp].empresa_id).toBeNull();
+    const inherited = await pool.query(
+      "SELECT empresa_id, contacto_id FROM public.presupuestos WHERE folio = 'T009-INHERIT'",
+    );
+    expect(inherited.rows[0]).toEqual({
+      empresa_id: companyA,
+      contacto_id: contactA,
+    });
+    const conflicts = (
+      await pool.query(
+        "SELECT entity_type, entity_id, conflict_type, tenant_id FROM public.commercial_backfill_conflicts WHERE migration_version = '004' ORDER BY entity_id, conflict_type",
+      )
+    ).rows;
+    expect(conflicts).toEqual(
+      expect.arrayContaining([
+        {
+          entity_type: "oportunidad",
+          entity_id: ambiguousOpp,
+          conflict_type: "opportunity_company_ambiguous",
+          tenant_id: tenantId,
+        },
+        {
+          entity_type: "oportunidad",
+          entity_id: missingOpp,
+          conflict_type: "opportunity_company_missing",
+          tenant_id: tenantId,
+        },
+      ]),
+    );
+    expect(conflicts.filter((row) => row.entity_id === uniqueOpp)).toEqual([]);
+
+    await expect(
+      pool.query(
+        "INSERT INTO public.oportunidades(nombre, pipeline_id, stage_id) VALUES ('Missing company', $1, $2)",
+        [pipelineId, stageId],
+      ),
+    ).rejects.toMatchObject({ code: "23514" });
+    await expect(
+      pool.query(
+        "INSERT INTO public.presupuestos(folio) VALUES ('T009-NO-PARENT')",
+      ),
+    ).rejects.toMatchObject({ code: "23514" });
+    await pool.query(
+      "DELETE FROM public.schema_migrations WHERE version = '004'",
+    );
+    expect((await runMigration()).code).toBe(0);
+    const afterSecond = (
+      await pool.query(
+        "SELECT entity_type, entity_id, conflict_type, tenant_id FROM public.commercial_backfill_conflicts WHERE migration_version = '004' ORDER BY entity_id, conflict_type",
+      )
+    ).rows;
+    expect(afterSecond).toEqual(conflicts);
+  }, 120_000);
+
+  it("backfill 004 deja una sola principal y cotización vigente, y reconcilia importes sin elegir entre ambiguos", async () => {
+    expect((await runMigration()).code).toBe(0);
+    await allowLegacyCommercialRelations();
+    const tenantId = randomUUID();
+    const ownerId = randomUUID();
+    const companyId = randomUUID();
+    const contactId = randomUUID();
+    const ids = Object.fromEntries(
+      [
+        "pipelineValue",
+        "pipelineDuplicate",
+        "pipelineQuotes",
+        "stageValue",
+        "stageDuplicate",
+        "stageQuotes",
+        "single",
+        "duplicateA",
+        "duplicateB",
+        "multipleQuotes",
+      ].map((key) => [key, randomUUID()]),
+    );
+    await pool.query(
+      "INSERT INTO public.tenants(id, nombre, subdominio) VALUES ($1, 'T009 current', $2)",
+      [tenantId, `t009-current-${tenantId.slice(0, 8)}`],
+    );
+    await pool.query(
+      "INSERT INTO public.users(id, email, password_hash, name, role, tenant_id) VALUES ($1, $2, 'unused', 'Owner', 'admin', $3)",
+      [ownerId, `t009-current-${ownerId}@test.local`, tenantId],
+    );
+    await pool.query(
+      "INSERT INTO public.companies(id, tenant_id, propietario_id, nombre) VALUES ($1, $2, $3, 'Current company')",
+      [companyId, tenantId, ownerId],
+    );
+    await pool.query(
+      "INSERT INTO public.contactos(id, tenant_id, empresa_id, propietario_id, nombre, cargo, email, telefono) VALUES ($1, $2, $3, $4, 'Contact', 'CTO', $5, '+525****5678')",
+      [contactId, tenantId, companyId, ownerId, `${contactId}@test.local`],
+    );
+    for (const key of [
+      "pipelineValue",
+      "pipelineDuplicate",
+      "pipelineQuotes",
+    ] as const) {
+      await pool.query(
+        "INSERT INTO public.pipelines(id, nombre) VALUES ($1, $2)",
+        [ids[key], `T009 ${key}`],
+      );
+    }
+    for (const [stageKey, pipelineKey] of [
+      ["stageValue", "pipelineValue"],
+      ["stageDuplicate", "pipelineDuplicate"],
+      ["stageQuotes", "pipelineQuotes"],
+    ] as const) {
+      await pool.query(
+        "INSERT INTO public.pipeline_stages(id, pipeline_id, nombre) VALUES ($1, $2, 'Nuevo')",
+        [ids[stageKey], ids[pipelineKey]],
+      );
+    }
+    for (const [key, pipelineKey, stageKey, importe] of [
+      ["single", "pipelineValue", "stageValue", 100],
+      ["duplicateA", "pipelineDuplicate", "stageDuplicate", 40],
+      ["duplicateB", "pipelineDuplicate", "stageDuplicate", 60],
+      ["multipleQuotes", "pipelineQuotes", "stageQuotes", 50],
+    ] as const) {
+      await pool.query(
+        "INSERT INTO public.oportunidades(id, nombre, pipeline_id, stage_id, empresa_id, contacto_id, propietario_id, importe, importe_manual) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $8)",
+        [
+          ids[key],
+          `Opp ${key}`,
+          ids[pipelineKey],
+          ids[stageKey],
+          companyId,
+          contactId,
+          ownerId,
+          importe,
+        ],
+      );
+    }
+    await pool.query(
+      "INSERT INTO public.presupuestos(folio, oportunidad_id, empresa_id, contacto_id, total, estado) VALUES ('T009-CURRENT', $1, $2, $3, 130, 'aceptado')",
+      [ids.single, companyId, contactId],
+    );
+    for (const [folio, total] of [
+      ["T009-CURRENT-A", 200],
+      ["T009-CURRENT-B", 220],
+    ] as const) {
+      await pool.query(
+        "INSERT INTO public.presupuestos(folio, oportunidad_id, empresa_id, contacto_id, total, estado) VALUES ($1, $2, $3, $4, $5, 'aceptado')",
+        [folio, ids.multipleQuotes, companyId, contactId, total],
+      );
+    }
+
+    expect((await runMigration()).code).toBe(0);
+    const opportunities = Object.fromEntries(
+      (
+        await pool.query(
+          "SELECT id, es_principal, importe, importe_manual FROM public.oportunidades WHERE id = ANY($1::uuid[])",
+          [[ids.single, ids.duplicateA, ids.duplicateB, ids.multipleQuotes]],
+        )
+      ).rows.map((row) => [row.id, row]),
+    );
+    expect(opportunities[ids.single]).toMatchObject({
+      es_principal: true,
+      importe: 130,
+      importe_manual: 100,
+    });
+    expect(opportunities[ids.duplicateA].es_principal).toBe(false);
+    expect(opportunities[ids.duplicateB].es_principal).toBe(false);
+    expect(opportunities[ids.multipleQuotes]).toMatchObject({
+      es_principal: true,
+      importe: 50,
+      importe_manual: 50,
+    });
+    expect(
+      (
+        await pool.query(
+          "SELECT es_vigente FROM public.presupuestos WHERE folio = 'T009-CURRENT'",
+        )
+      ).rows[0].es_vigente,
+    ).toBe(true);
+    expect(
+      (
+        await pool.query(
+          "SELECT es_vigente FROM public.presupuestos WHERE folio IN ('T009-CURRENT-A', 'T009-CURRENT-B') ORDER BY folio",
+        )
+      ).rows,
+    ).toEqual([{ es_vigente: false }, { es_vigente: false }]);
+    const conflicts = (
+      await pool.query(
+        "SELECT entity_id, conflict_type FROM public.commercial_backfill_conflicts WHERE migration_version = '004' ORDER BY entity_id, conflict_type",
+      )
+    ).rows;
+    expect(conflicts).toEqual(
+      expect.arrayContaining([
+        {
+          entity_id: ids.duplicateA,
+          conflict_type: "principal_open_ambiguous",
+        },
+        {
+          entity_id: ids.duplicateB,
+          conflict_type: "principal_open_ambiguous",
+        },
+        {
+          entity_id: ids.multipleQuotes,
+          conflict_type: "quote_current_ambiguous",
+        },
+      ]),
+    );
+    await expect(
+      pool.query(
+        "INSERT INTO public.oportunidades(nombre, pipeline_id, stage_id, empresa_id, propietario_id, es_principal) VALUES ('Second principal', $1, $2, $3, $4, true)",
+        [ids.pipelineValue, ids.stageValue, companyId, ownerId],
+      ),
+    ).rejects.toMatchObject({ code: "23505" });
+    await expect(
+      pool.query(
+        "INSERT INTO public.presupuestos(folio, oportunidad_id, empresa_id, contacto_id, estado, es_vigente) VALUES ('T009-SECOND-CURRENT', $1, $2, $3, 'aceptado', true)",
+        [ids.single, companyId, contactId],
+      ),
+    ).rejects.toMatchObject({ code: "23505" });
+    await pool.query(
+      "DELETE FROM public.schema_migrations WHERE version = '004'",
+    );
+    expect((await runMigration()).code).toBe(0);
+    const afterSecond = (
+      await pool.query(
+        "SELECT entity_id, conflict_type FROM public.commercial_backfill_conflicts WHERE migration_version = '004' ORDER BY entity_id, conflict_type",
+      )
+    ).rows;
+    expect(afterSecond).toEqual(conflicts);
   }, 120_000);
 });

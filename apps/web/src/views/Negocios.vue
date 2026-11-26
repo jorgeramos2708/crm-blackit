@@ -19,17 +19,26 @@
           {{ s.nombre }}
         </option>
       </Select>
+      <Select v-model="empresaId" @change="fetchNegocios">
+        <option value="">Todas las empresas</option>
+        <option v-for="e in empresas" :key="e.id" :value="e.id">
+          {{ e.nombre }}
+        </option>
+      </Select>
       <Select v-model="alcance" @change="fetchNegocios">
         <option value="">Todos</option>
         <option value="mio">Míos</option>
         <option value="equipo">Mi equipo</option>
       </Select>
-        <Btn href="/api/oportunidades/export" variant="icon" title="Exportar CSV" aria-label="Exportar CSV">
-          <Icon name="download" class="h-4 w-4" />
-        </Btn>
-        <Btn @click="abrirCreacion" variant="primary">
-          + Nuevo Negocio
-        </Btn>
+      <Btn
+        href="/api/oportunidades/export"
+        variant="icon"
+        title="Exportar CSV"
+        aria-label="Exportar CSV"
+      >
+        <Icon name="download" class="h-4 w-4" />
+      </Btn>
+      <Btn @click="abrirCreacion" variant="primary"> + Nuevo Negocio </Btn>
     </div>
 
     <Card class="overflow-hidden">
@@ -51,6 +60,9 @@
         >
           <Td primary>
             {{ o.nombre }}
+            <div class="mt-1 text-xs font-normal text-zinc-500">
+              {{ empresaLabel(o.empresaId) }} · Propietario: {{ ownerLabel(o) }}
+            </div>
             <Badge
               v-if="o.completadoEn"
               color="green"
@@ -87,7 +99,10 @@
               :class="esGanado(o) ? 'text-green-600' : 'text-blue-600'"
               @click="abrirCierre(o)"
             >
-              <Icon :name="esGanado(o) ? 'completar' : 'pipeline'" class="h-4 w-4" />
+              <Icon
+                :name="esGanado(o) ? 'completar' : 'pipeline'"
+                class="h-4 w-4"
+              />
             </Btn>
             <Btn
               v-if="o.completadoEn"
@@ -125,7 +140,9 @@
             Sin negocios. Créalos desde el
             <Btn variant="link" to="/pipeline">Pipeline</Btn>.
             <template #action>
-              <Btn @click="abrirCreacion" variant="primary">+ Nuevo Negocio</Btn>
+              <Btn @click="abrirCreacion" variant="primary"
+                >+ Nuevo Negocio</Btn
+              >
             </template>
           </EmptyState>
         </TableState>
@@ -134,18 +151,57 @@
 
     <Modal :open="showModal" @close="showModal = false">
       <template #title>
-        <h2 class="text-xl font-bold mb-4">{{ editing ? "Editar Negocio" : "Nuevo Negocio" }}</h2>
+        <h2 class="text-xl font-bold mb-4">
+          {{ editing ? "Editar Negocio" : "Nuevo Negocio" }}
+        </h2>
       </template>
-      <form @submit.prevent="guardarEdicion" class="space-y-4">
-        <Field label="Nombre">
-          <Input v-model="form.nombre" type="text" required class="w-full" />
-        </Field>
-        <Field v-if="!editing" label="Pipeline">
-          <Select
-            v-model="form.pipelineId"
+      <form
+        data-testid="opportunity-form"
+        @submit.prevent="guardarEdicion"
+        class="space-y-4"
+      >
+        <Field label="Nombre" required>
+          <Input
+            v-model="form.nombre"
+            name="nombre"
+            type="text"
             required
             class="w-full"
+          />
+        </Field>
+        <Field label="Empresa" required>
+          <Select
+            v-model="form.empresaId"
+            name="empresaId"
+            required
+            class="w-full"
+            @change="onEmpresaChange"
           >
+            <option value="" disabled>Selecciona una empresa...</option>
+            <option v-for="e in empresas" :key="e.id" :value="e.id">
+              {{ e.nombre }}
+            </option>
+          </Select>
+        </Field>
+        <Field label="Contacto">
+          <Select v-model="form.contactoId" name="contactoId" class="w-full">
+            <option value="">Sin contacto</option>
+            <option v-for="c in contactosFiltrados" :key="c.id" :value="c.id">
+              {{ c.nombre }}
+            </option>
+          </Select>
+        </Field>
+        <label class="flex items-center gap-2 text-sm">
+          <input
+            v-model="form.esPrincipal"
+            name="esPrincipal"
+            type="checkbox"
+            class="h-4 w-4"
+          />
+          Oportunidad principal abierta para esta empresa y pipeline
+        </label>
+        <Field v-if="!editing" label="Pipeline">
+          <Select v-model="form.pipelineId" required class="w-full">
             <option v-for="p in pipelines" :key="p.id" :value="p.id">
               {{ p.nombre }}
             </option>
@@ -167,6 +223,7 @@
         <Field label="Importe">
           <input
             v-model.number="form.importe"
+            name="importe"
             type="number"
             min="0"
             step="any"
@@ -190,6 +247,13 @@
             class="w-full"
           />
         </Field>
+        <CommercialOwnerField
+          v-model="form.propietarioId"
+          :users="usuarios"
+          :actor="actor"
+          :can-assign="canAssign"
+          :current-name="ownerLabel(editing)"
+        />
         <div class="flex gap-2 pt-2">
           <Btn
             type="button"
@@ -204,21 +268,39 @@
     </Modal>
 
     <!-- Modal Cierre Negocio (Ganado/Perdido) -->
-    <Modal :open="showCloseModal" @close="showCloseModal = false" max-width="max-w-md">
+    <Modal
+      :open="showCloseModal"
+      @close="showCloseModal = false"
+      max-width="max-w-md"
+    >
       <template #title>
         <h2 class="text-xl font-bold mb-4">
-          {{ closeTipo === "ganado" ? "Cerrar como Ganado" : "Cerrar como Perdido" }}
+          {{
+            closeTipo === "ganado"
+              ? "Cerrar como Ganado"
+              : "Cerrar como Perdido"
+          }}
         </h2>
       </template>
       <form @submit.prevent="cerrarNegocio" class="space-y-4">
-<Field :label="closeTipo === 'ganado' ? 'Motivo de ganancia (obligatorio)' : 'Motivo de p�rdida (obligatorio)'">
-            <Input
-              v-model="closeForm.motivo"
-              type="text"
-              required
-              class="w-full"
-              :placeholder="closeTipo === 'ganado' ? 'Ej: Cliente firm� contrato, mejor oferta, etc.' : 'Ej: Cliente eligi� competencia, presupuesto, etc.'"
-            />
+        <Field
+          :label="
+            closeTipo === 'ganado'
+              ? 'Motivo de ganancia (obligatorio)'
+              : 'Motivo de p�rdida (obligatorio)'
+          "
+        >
+          <Input
+            v-model="closeForm.motivo"
+            type="text"
+            required
+            class="w-full"
+            :placeholder="
+              closeTipo === 'ganado'
+                ? 'Ej: Cliente firm� contrato, mejor oferta, etc.'
+                : 'Ej: Cliente eligi� competencia, presupuesto, etc.'
+            "
+          />
         </Field>
         <Field label="Probabilidad final">
           <input
@@ -230,12 +312,12 @@
             class="w-full px-4 py-2 rounded-lg border border-zinc-300 dark:border-zinc-600 bg-zinc-100 dark:bg-zinc-800"
           />
         </Field>
-<Field label="Importe final (opcional)">
-            <input
-              v-model.number="closeForm.importe"
-              type="number"
-              min="0"
-              step="any"
+        <Field label="Importe final (opcional)">
+          <input
+            v-model.number="closeForm.importe"
+            type="number"
+            min="0"
+            step="any"
             class="w-full px-4 py-2 rounded-lg border border-zinc-300 dark:border-zinc-600 bg-white dark:bg-zinc-700"
           />
         </Field>
@@ -254,7 +336,13 @@
             class="flex-1"
             :disabled="savingClose"
             :loading="savingClose"
-            >{{ savingClose ? "Guardando..." : closeTipo === "ganado" ? "Cerrar Ganado" : "Cerrar Perdido" }}</Btn
+            >{{
+              savingClose
+                ? "Guardando..."
+                : closeTipo === "ganado"
+                  ? "Cerrar Ganado"
+                  : "Cerrar Perdido"
+            }}</Btn
           >
         </div>
       </form>
@@ -263,7 +351,7 @@
 </template>
 
 <script setup>
-import { ref, onMounted } from "vue";
+import { ref, computed, onMounted } from "vue";
 import { useRoute } from "vue-router";
 import axios from "axios";
 import { toast } from "../utils/toast";
@@ -282,25 +370,61 @@ import TableState from "../components/TableState.vue";
 import Modal from "../components/Modal.vue";
 import EmptyState from "../components/EmptyState.vue";
 import Field from "../components/Field.vue";
+import CommercialOwnerField from "../components/CommercialOwnerField.vue";
+import { useAuthStore } from "../stores/auth";
+import {
+  canAssignCommercialOwner,
+  commercialOwnerLabel,
+} from "../utils/commercialOwnership";
 
 const negocios = ref([]);
 const stages = ref([]);
 const q = ref("");
 const stageId = ref("");
+const route = useRoute();
+const empresaId = ref(String(route.query.empresaId || ""));
 const alcance = ref("");
+const empresas = ref([]);
+const contactos = ref([]);
+const usuarios = ref([]);
+const authStore = useAuthStore();
+const actor = computed(() => authStore.user || {});
+const canAssign = computed(() => canAssignCommercialOwner(actor.value));
 const cargando = ref(true);
 const showModal = ref(false);
 const editing = ref(null);
 const pipelines = ref([]);
-const route = useRoute();
 const form = ref({
   nombre: "",
   pipelineId: "",
   stageId: "",
+  empresaId: empresaId.value,
+  contactoId: String(route.query.contactoId || ""),
+  esPrincipal: false,
   importe: 0,
   probabilidad: 50,
   descripcion: "",
+  propietarioId: actor.value.id || "",
 });
+
+const contactosFiltrados = computed(() =>
+  contactos.value.filter(
+    (contacto) => contacto.empresaId === form.value.empresaId,
+  ),
+);
+const empresaLabel = (id) =>
+  empresas.value.find((empresa) => empresa.id === id)?.nombre || "Sin empresa";
+const ownerLabel = (oportunidad) =>
+  commercialOwnerLabel(oportunidad, usuarios.value, actor.value);
+const onEmpresaChange = () => {
+  if (
+    !contactosFiltrados.value.some(
+      (contacto) => contacto.id === form.value.contactoId,
+    )
+  ) {
+    form.value.contactoId = "";
+  }
+};
 
 const showCloseModal = ref(false);
 const savingClose = ref(false);
@@ -329,6 +453,7 @@ const fetchNegocios = async () => {
     const params = { limit: 100 };
     if (q.value) params.q = q.value;
     if (stageId.value) params.stageId = stageId.value;
+    if (empresaId.value) params.empresaId = empresaId.value;
     if (alcance.value) params.alcance = alcance.value;
     const { data } = await axios.get("/api/oportunidades", { params });
     negocios.value = data.data || [];
@@ -416,7 +541,10 @@ const cerrarNegocio = async () => {
   try {
     // Mueve a la etapa de cierre correspondiente si existe.
     const norm = (s) =>
-      (s || "").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
+      (s || "")
+        .toLowerCase()
+        .normalize("NFD")
+        .replace(/[\u0300-\u036f]/g, "");
     const etapaCierre = stages.value.find((s) =>
       closeTipo.value === "ganado"
         ? ["ganado", "won", "closed"].includes(norm(s.nombre))
@@ -424,8 +552,10 @@ const cerrarNegocio = async () => {
     );
     const body = {
       estadoCierre: closeTipo.value,
-      motivoGanado: closeTipo.value === "ganado" ? closeForm.value.motivo : null,
-      motivoPerdido: closeTipo.value === "perdido" ? closeForm.value.motivo : null,
+      motivoGanado:
+        closeTipo.value === "ganado" ? closeForm.value.motivo : null,
+      motivoPerdido:
+        closeTipo.value === "perdido" ? closeForm.value.motivo : null,
       probabilidad: closeForm.value.probabilidad,
       importe: closeForm.value.importe ?? closing.value.importe,
       completadoEn: new Date().toISOString(),
@@ -436,7 +566,9 @@ const cerrarNegocio = async () => {
     closing.value = null;
     closeForm.value.motivo = "";
     await fetchNegocios();
-    toast.exito(closeTipo.value === "ganado" ? "Negocio ganado" : "Negocio perdido");
+    toast.exito(
+      closeTipo.value === "ganado" ? "Negocio ganado" : "Negocio perdido",
+    );
   } catch (e) {
     toast.error(e.response?.data?.error || "Error al cerrar");
   } finally {
@@ -461,9 +593,13 @@ const abrirEdicion = (o) => {
     nombre: o.nombre || "",
     pipelineId: o.pipelineId || "",
     stageId: o.stageId || "",
+    empresaId: o.empresaId || "",
+    contactoId: o.contactoId || "",
+    esPrincipal: !!o.esPrincipal,
     importe: o.importe || 0,
     probabilidad: o.probabilidad ?? 50,
     descripcion: o.descripcion || "",
+    propietarioId: o.propietarioId || actor.value.id || "",
   };
   showModal.value = true;
 };
@@ -471,25 +607,49 @@ const abrirEdicion = (o) => {
 const abrirCreacion = () => {
   editing.value = null;
   const pipeId = pipelines.value[0]?.id || "";
-  const firstStage = stages.value.find((s) => !pipeId || s.pipelineId === pipeId) || stages.value[0];
+  const firstStage =
+    stages.value.find((s) => !pipeId || s.pipelineId === pipeId) ||
+    stages.value[0];
   form.value = {
     nombre: "",
     pipelineId: pipeId,
     stageId: firstStage?.id || "",
+    empresaId: empresaId.value,
+    contactoId: String(route.query.contactoId || ""),
+    esPrincipal: false,
     importe: 0,
     probabilidad: 50,
     descripcion: "",
+    propietarioId: actor.value.id || "",
   };
   showModal.value = true;
 };
 
 const guardarEdicion = async () => {
+  if (!String(form.value.nombre || "").trim()) {
+    toast.error("El nombre es obligatorio");
+    return;
+  }
+  if (!String(form.value.empresaId || "").trim()) {
+    toast.error("La empresa es obligatoria");
+    return;
+  }
+  if (!String(form.value.propietarioId || "").trim()) {
+    toast.error("El propietario es obligatorio");
+    return;
+  }
+  const payload = {
+    ...form.value,
+    contactoId: form.value.contactoId || null,
+    propietarioId: canAssign.value ? form.value.propietarioId : actor.value.id,
+  };
+  if (editing.value && !canAssign.value) delete payload.propietarioId;
   try {
     if (editing.value) {
-      await axios.put(`/api/oportunidades/${editing.value.id}`, form.value);
+      await axios.put(`/api/oportunidades/${editing.value.id}`, payload);
       toast.exito("Negocio actualizado");
     } else {
-      await axios.post("/api/oportunidades", form.value);
+      await axios.post("/api/oportunidades", payload);
       toast.exito("Negocio creado");
     }
     showModal.value = false;
@@ -498,6 +658,26 @@ const guardarEdicion = async () => {
   } catch (e) {
     console.error(e);
     toast.error(e.response?.data?.error || "Error al guardar");
+  }
+};
+
+const fetchCommercialCatalogs = async () => {
+  try {
+    const requests = [
+      axios.get("/api/companies", {
+        params: { limit: 500, sortBy: "nombre", sortDir: "asc" },
+      }),
+      axios.get("/api/contactos", { params: { limit: 500 } }),
+    ];
+    if (canAssign.value) requests.push(axios.get("/api/users"));
+    const [companyResponse, contactResponse, userResponse] =
+      await Promise.all(requests);
+    empresas.value = companyResponse.data.data || companyResponse.data || [];
+    contactos.value = contactResponse.data.data || contactResponse.data || [];
+    usuarios.value = userResponse?.data?.data || userResponse?.data || [];
+  } catch (error) {
+    console.error("Error cargando catálogos comerciales", error);
+    toast.error("Error al cargar empresas y contactos");
   }
 };
 
@@ -515,7 +695,8 @@ onMounted(async () => {
   } catch {
     /* */
   }
-  await fetchNegocios();
-  if (route.path === "/negocios/crear") abrirCreacion();
+  await Promise.all([fetchNegocios(), fetchCommercialCatalogs()]);
+  if (route.path === "/negocios/crear" || route.query.crear === "1")
+    abrirCreacion();
 });
 </script>

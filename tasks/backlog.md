@@ -6,12 +6,6 @@ _Vacío._
 
 ## Ready
 
-### T009 — Empresa, oportunidad y cotización
-
-- **Owner:** Donatello + Leonardo
-- **Aceptación:** `empresaId`, oportunidad principal, ficha 360°, cotización heredada y archivos autorizados.
-- **Dependencias:** T005, T007. **Estimación:** L.
-
 ### T010 — Pipeline estable y configurable
 
 - **Owner:** Donatello + Splinter
@@ -48,13 +42,22 @@ _Vacío._
 
 ## Done
 
+### T009 — Empresa, oportunidad y cotización
+
+- **Owner:** Donatello + Leonardo
+- **Aceptación:** `empresaId`, oportunidad principal, ficha 360°, cotización heredada, regla explícita de valor y archivos autorizados; backfill 004 sin inferencias ambiguas.
+- **Dependencias:** T005, T007. **Estimación:** L.
+- **Evidencia:** `tasks/evidence/T009.md`; API 185/185, web 142/142 ejecutadas (3 skips previos), migración 11/11, builds API/web y Prettier verdes. Sin commits, despliegue ni activación V2; conciliación real y E2E/restore quedan para operación/T014.
+
 ### T008 — Formularios y listas comerciales
+
 - **Owner:** Leonardo + Michelangelo
 - **Aceptación:** obligatorios UI/API, owner default/visible, empresa relacional y asignación limitada.
 - **Dependencias:** T007. **Estimación:** M.
 - **Evidencia:** `tasks/evidence/T008.md`; web 137/137 ejecutadas (3 skips previos), API 164/164 unitarias ejecutadas, build y Prettier verdes. HTTP vivo 8/9 por drift imagen/base previo registrado en D-08; sin despliegue ni activación V2.
 
 ### T007 — Campos y propietario backend
+
 - **Owner:** Donatello
 - **Aceptación:** campos de SPEC, owner relacional y backfill con ambiguos revisables; constraints validados.
 - **Dependencias:** T004, T005. **Estimación:** L.
