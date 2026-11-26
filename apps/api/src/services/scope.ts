@@ -159,6 +159,18 @@ export function buildOwnerVisibilityCondition(
   return assignedInTenant;
 }
 
+export function buildTenantVisibilityCondition(
+  tenantColumn: SQLWrapper,
+  actor: AuthenticatedScopeActor,
+): SQL {
+  if (!actor.tenantId) return sql`false`;
+  const sameTenant = sql`${tenantColumn} = ${actor.tenantId}`;
+  if (canPerformScopeAction(actor, "read_unassigned")) {
+    return or(sameTenant, sql`${tenantColumn} IS NULL`)!;
+  }
+  return sameTenant;
+}
+
 export function buildOpportunityVisibilityCondition(
   opportunityIdColumn: SQLWrapper,
   scope: VisibilityScope,
@@ -217,6 +229,24 @@ export function buildEntityVisibilityCondition(
       )`,
     )!,
     and(
+      sql`${entityTypeColumn} = 'contacto'`,
+      sql`EXISTS (
+        SELECT 1 FROM public.contactos AS scope_contact
+        WHERE scope_contact.id = ${entityIdColumn}
+          AND ${buildTenantVisibilityCondition(sql`scope_contact.tenant_id`, actor)}
+          AND ${buildOwnerVisibilityCondition(sql`scope_contact.propietario_id`, scope)}
+      )`,
+    )!,
+    and(
+      sql`${entityTypeColumn} = 'empresa'`,
+      sql`EXISTS (
+        SELECT 1 FROM public.companies AS scope_company
+        WHERE scope_company.id = ${entityIdColumn}
+          AND ${buildTenantVisibilityCondition(sql`scope_company.tenant_id`, actor)}
+          AND ${buildOwnerVisibilityCondition(sql`scope_company.propietario_id`, scope)}
+      )`,
+    )!,
+    and(
       sql`${entityTypeColumn} = 'nota'`,
       sql`${entityIdColumn} = ${actor.id}::uuid`,
     )!,
@@ -229,21 +259,6 @@ export function buildEntityVisibilityCondition(
           SELECT 1 FROM public.users AS scope_note_author
           WHERE scope_note_author.id = ${entityIdColumn}
             AND scope_note_author.tenant_id = ${scope.tenantId}
-        )`,
-      )!,
-      and(
-        sql`${entityTypeColumn} = 'contacto'`,
-        sql`EXISTS (
-          SELECT 1 FROM public.contactos AS scope_contact
-          WHERE scope_contact.id = ${entityIdColumn}
-            AND scope_contact.tenant_id = ${scope.tenantId}
-        )`,
-      )!,
-      and(
-        sql`${entityTypeColumn} = 'empresa'`,
-        sql`EXISTS (
-          SELECT 1 FROM public.companies AS scope_company
-          WHERE scope_company.id = ${entityIdColumn}
         )`,
       )!,
     );

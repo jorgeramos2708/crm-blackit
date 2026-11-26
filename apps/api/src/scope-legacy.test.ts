@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import Fastify, { type FastifyInstance } from "fastify";
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 import { pool } from "./test/setup.js";
+import { withLegacyCommercialRows } from "./test/commercialFixtures.js";
 import { registerAuthRoutes } from "./routes/index.js";
 import { generateToken } from "./services/auth.js";
 
@@ -94,19 +95,23 @@ function cookie(actor: Actor): string {
 
 async function createContact(tenantId: string, label: string): Promise<string> {
   const id = randomUUID();
-  await pool.query(
-    "INSERT INTO contactos(id, tenant_id, nombre, email) VALUES ($1, $2, $3, $4)",
-    [id, tenantId, `${tag}-${label}`, `${tag}-${label}@test.local`],
-  );
+  await withLegacyCommercialRows(pool, async (client) => {
+    await client.query(
+      "INSERT INTO contactos(id, tenant_id, nombre, email) VALUES ($1, $2, $3, $4)",
+      [id, tenantId, `${tag}-${label}`, `${tag}-${label}@test.local`],
+    );
+  });
   return id;
 }
 
 async function createCompany(label: string): Promise<string> {
   const id = randomUUID();
-  await pool.query("INSERT INTO companies(id, nombre) VALUES ($1, $2)", [
-    id,
-    `${tag}-${label}`,
-  ]);
+  await withLegacyCommercialRows(pool, async (client) => {
+    await client.query("INSERT INTO companies(id, nombre) VALUES ($1, $2)", [
+      id,
+      `${tag}-${label}`,
+    ]);
+  });
   return id;
 }
 
@@ -216,23 +221,15 @@ describe("T005A contactos y companies legado sin owner", () => {
     } = await createLegacyFixture();
 
     for (const actor of [manager, sales, admon]) {
-      for (const path of ["/api/contactos", "/api/companies"]) {
-        const created = await app.inject({
-          method: "POST",
-          url: path,
-          headers: { cookie: cookie(actor) },
-          payload: { nombre: `${tag}-denied-create` },
-        });
-        expect(created.statusCode, created.body).toBe(403);
-      }
-
       const updated = await app.inject({
         method: "PUT",
         url: `/api/contactos/${contactId}`,
         headers: { cookie: cookie(actor) },
         payload: { nombre: `${tag}-denied-update` },
       });
-      expect(updated.statusCode, updated.body).toBe(403);
+      expect(updated.statusCode, updated.body).toBe(
+        actor.role === "admon" ? 403 : 404,
+      );
 
       const bulk = await app.inject({
         method: "POST",
@@ -243,15 +240,26 @@ describe("T005A contactos y companies legado sin owner", () => {
       expect(bulk.statusCode, bulk.body).toBe(403);
     }
 
-    for (const path of ["/api/contactos", "/api/companies"]) {
-      const created = await app.inject({
-        method: "POST",
-        url: path,
-        headers: { cookie: cookie(admin) },
-        payload: { nombre: `${tag}-admin-create-${path}` },
-      });
-      expect(created.statusCode, created.body).toBe(201);
-    }
+    const companyCreated = await app.inject({
+      method: "POST",
+      url: "/api/companies",
+      headers: { cookie: cookie(admin) },
+      payload: { nombre: `${tag}-admin-create-company` },
+    });
+    expect(companyCreated.statusCode, companyCreated.body).toBe(201);
+    const contactCreated = await app.inject({
+      method: "POST",
+      url: "/api/contactos",
+      headers: { cookie: cookie(admin) },
+      payload: {
+        nombre: `${tag}-admin-create-contact`,
+        cargo: "CTO",
+        empresaId: companyCreated.json().id,
+        email: `${tag}-admin-create-contact@test.local`,
+        telefono: "+525512345678",
+      },
+    });
+    expect(contactCreated.statusCode, contactCreated.body).toBe(201);
 
     const crossUpdate = await app.inject({
       method: "PUT",
@@ -383,14 +391,25 @@ describe("T005A contactos y companies legado sin owner", () => {
     expect(exported.body).toContain(`${tag}-contact-a`);
     expect(exported.body).toContain(`${tag}-contact-b`);
 
-    for (const path of ["/api/contactos", "/api/companies"]) {
-      const created = await app.inject({
-        method: "POST",
-        url: path,
-        headers: { cookie: cookie(manager) },
-        payload: { nombre: `${tag}-legacy-create-${path}` },
-      });
-      expect(created.statusCode, created.body).toBe(201);
-    }
+    const companyCreated = await app.inject({
+      method: "POST",
+      url: "/api/companies",
+      headers: { cookie: cookie(manager) },
+      payload: { nombre: `${tag}-legacy-create-company` },
+    });
+    expect(companyCreated.statusCode, companyCreated.body).toBe(201);
+    const contactCreated = await app.inject({
+      method: "POST",
+      url: "/api/contactos",
+      headers: { cookie: cookie(manager) },
+      payload: {
+        nombre: `${tag}-legacy-create-contact`,
+        cargo: "CTO",
+        empresaId: companyCreated.json().id,
+        email: `${tag}-legacy-create-contact@test.local`,
+        telefono: "+525512345678",
+      },
+    });
+    expect(contactCreated.statusCode, contactCreated.body).toBe(201);
   });
 });

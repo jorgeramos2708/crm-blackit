@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { pool } from "./test/setup.js";
+import { withLegacyCommercialRows } from "./test/commercialFixtures.js";
 import { redis } from "./services/redis.js";
 import { registerOperationalResource } from "./services/operationalScope.js";
 import {
@@ -68,17 +69,19 @@ beforeEach(async () => {
       [id, `${tag}-${label}@test.local`, label, role, tenant],
     );
   }
-  await pool.query(
-    "INSERT INTO contactos(id, tenant_id, nombre, email) VALUES ($1, $2, 'Contact', $3), ($4, $5, 'Cross', $6)",
-    [
-      contactId,
-      tenantId,
-      `${tag}-contact@test.local`,
-      crossContactId,
-      otherTenantId,
-      `${tag}-cross@test.local`,
-    ],
-  );
+  await withLegacyCommercialRows(pool, async (client) => {
+    await client.query(
+      "INSERT INTO contactos(id, tenant_id, nombre, email) VALUES ($1, $2, 'Contact', $3), ($4, $5, 'Cross', $6)",
+      [
+        contactId,
+        tenantId,
+        `${tag}-contact@test.local`,
+        crossContactId,
+        otherTenantId,
+        `${tag}-cross@test.local`,
+      ],
+    );
+  });
   await pool.query(
     "INSERT INTO email_subscriptions(id, tenant_id, contacto_id, token, estado) VALUES ($1, $2, $3, $4, 'confirmado'), ($5, $6, $7, $8, 'confirmado')",
     [

@@ -169,38 +169,79 @@ export const oportunidades = pgTable(
   }),
 );
 
-export const contactos = pgTable("contactos", {
-  id: uuid("id").primaryKey().defaultRandom(),
-  tenantId: uuid("tenant_id")
-    .notNull()
-    .references(() => tenants.id, { onDelete: "cascade" }),
-  nombre: varchar("nombre", { length: 100 }).notNull(),
-  email: varchar("email", { length: 255 }).unique(),
-  telefono: varchar("telefono", { length: 50 }),
-  empresa: varchar("empresa", { length: 100 }),
-  cargo: varchar("cargo", { length: 100 }),
-  custom: jsonb("custom").notNull().default({}),
-  leadScore: integer("lead_score").default(0).notNull(),
-  createdAt: timestamp("created_at", { withTimezone: true })
-    .defaultNow()
-    .notNull(),
-  updatedAt: timestamp("updated_at", { withTimezone: true })
-    .defaultNow()
-    .notNull(),
-});
+export const contactos = pgTable(
+  "contactos",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    tenantId: uuid("tenant_id")
+      .notNull()
+      .references(() => tenants.id, { onDelete: "cascade" }),
+    empresaId: uuid("empresa_id").references(() => companies.id, {
+      onDelete: "set null",
+    }),
+    propietarioId: uuid("propietario_id").references(() => users.id, {
+      onDelete: "set null",
+    }),
+    nombre: varchar("nombre", { length: 100 }).notNull(),
+    email: varchar("email", { length: 255 }).unique(),
+    telefono: varchar("telefono", { length: 50 }),
+    empresa: varchar("empresa", { length: 100 }),
+    cargo: varchar("cargo", { length: 100 }),
+    rol: varchar("rol", { length: 100 }),
+    ubicacion: varchar("ubicacion", { length: 150 }),
+    tipo: varchar("tipo", { length: 30 }),
+    custom: jsonb("custom").notNull().default({}),
+    leadScore: integer("lead_score").default(0).notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .defaultNow()
+      .notNull(),
+    updatedAt: timestamp("updated_at", { withTimezone: true })
+      .defaultNow()
+      .notNull(),
+  },
+  (table) => ({
+    empresaIdx: index("contactos_empresa_id_idx").on(table.empresaId),
+    propietarioIdx: index("contactos_propietario_id_idx").on(
+      table.propietarioId,
+    ),
+  }),
+);
 
-export const companies = pgTable("companies", {
-  id: uuid("id").primaryKey().defaultRandom(),
-  nombre: varchar("nombre", { length: 100 }).notNull(),
-  dominio: varchar("dominio", { length: 100 }),
-  custom: jsonb("custom").notNull().default({}),
-  createdAt: timestamp("created_at", { withTimezone: true })
-    .defaultNow()
-    .notNull(),
-  updatedAt: timestamp("updated_at", { withTimezone: true })
-    .defaultNow()
-    .notNull(),
-});
+export const companies = pgTable(
+  "companies",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    tenantId: uuid("tenant_id").references(() => tenants.id, {
+      onDelete: "cascade",
+    }),
+    propietarioId: uuid("propietario_id").references(() => users.id, {
+      onDelete: "set null",
+    }),
+    nombre: varchar("nombre", { length: 100 }).notNull(),
+    razonSocial: varchar("razon_social", { length: 200 }),
+    direccion: text("direccion"),
+    ciudad: varchar("ciudad", { length: 100 }),
+    estado: varchar("estado", { length: 100 }),
+    vertical: varchar("vertical", { length: 100 }),
+    giro: varchar("giro", { length: 100 }),
+    origen: varchar("origen", { length: 100 }),
+    condicionesCompra: text("condiciones_compra"),
+    dominio: varchar("dominio", { length: 100 }),
+    custom: jsonb("custom").notNull().default({}),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .defaultNow()
+      .notNull(),
+    updatedAt: timestamp("updated_at", { withTimezone: true })
+      .defaultNow()
+      .notNull(),
+  },
+  (table) => ({
+    tenantIdx: index("companies_tenant_id_idx").on(table.tenantId),
+    propietarioIdx: index("companies_propietario_id_idx").on(
+      table.propietarioId,
+    ),
+  }),
+);
 
 export const microsoftConfig = pgTable("microsoft_config", {
   id: uuid("id").primaryKey().defaultRandom(),
@@ -924,6 +965,44 @@ export const permisos = pgTable(
   },
   (table) => ({
     pk: primaryKey({ columns: [table.userId, table.modulo] }),
+  }),
+);
+
+export const commercialBackfillConflicts = pgTable(
+  "commercial_backfill_conflicts",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    migrationVersion: text("migration_version").notNull(),
+    entityType: varchar("entity_type", { length: 20 }).notNull(),
+    entityId: uuid("entity_id").notNull(),
+    conflictType: varchar("conflict_type", { length: 80 }).notNull(),
+    tenantId: uuid("tenant_id").references(() => tenants.id, {
+      onDelete: "cascade",
+    }),
+    details: jsonb("details").notNull().default({}),
+    status: varchar("status", { length: 20 }).notNull().default("pending"),
+    detectedAt: timestamp("detected_at", { withTimezone: true })
+      .defaultNow()
+      .notNull(),
+    resolvedAt: timestamp("resolved_at", { withTimezone: true }),
+    resolvedBy: uuid("resolved_by").references(() => users.id, {
+      onDelete: "set null",
+    }),
+    resolution: jsonb("resolution"),
+  },
+  (table) => ({
+    reviewIdx: index("commercial_backfill_conflicts_review_idx").on(
+      table.tenantId,
+      table.status,
+      table.detectedAt,
+    ),
+    uniqueIdx: uniqueIndex("commercial_backfill_conflicts_unique_idx").on(
+      table.migrationVersion,
+      table.entityType,
+      table.entityId,
+      table.conflictType,
+      table.tenantId,
+    ),
   }),
 );
 

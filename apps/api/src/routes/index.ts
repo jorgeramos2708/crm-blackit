@@ -11,6 +11,7 @@ import {
   contactos,
   companies,
   contactCompanies,
+  commercialBackfillConflicts,
   automatizaciones,
   emailTemplates,
   emailCampaigns,
@@ -97,6 +98,7 @@ import {
   buildEntityVisibilityCondition,
   buildOwnerVisibilityCondition,
   buildPresupuestoVisibilityCondition,
+  buildTenantVisibilityCondition,
   canAssignOwner,
   canPerformScopeAction,
   isAuthScopeV2Enabled,
@@ -210,6 +212,7 @@ interface CompaniesQuery {
   q?: string;
   sortBy?: string;
   sortDir?: string;
+  alcance?: string;
 }
 
 // El frontend reenvía el objeto completo (incluye id/createdAt/updatedAt como texto).
@@ -241,6 +244,24 @@ function operationalActor(req: FastifyRequest) {
     role: req.user!.role,
     tenantId: req.tenantId || "",
   };
+}
+
+async function contactScopeConditions(req: FastifyRequest, alcance?: unknown) {
+  const actor = operationalActor(req);
+  const scope = await resolveVisibilityScope(pool, actor, alcance);
+  return [
+    buildTenantVisibilityCondition(contactos.tenantId, actor),
+    buildOwnerVisibilityCondition(contactos.propietarioId, scope),
+  ];
+}
+
+async function companyScopeConditions(req: FastifyRequest, alcance?: unknown) {
+  const actor = operationalActor(req);
+  const scope = await resolveVisibilityScope(pool, actor, alcance);
+  return [
+    buildTenantVisibilityCondition(companies.tenantId, actor),
+    buildOwnerVisibilityCondition(companies.propietarioId, scope),
+  ];
 }
 
 async function visibleOperationalRows<T extends { id: string }>(
@@ -300,6 +321,7 @@ interface ContactosQuery {
   q?: string;
   sortBy?: string;
   sortDir?: string;
+  alcance?: string;
 }
 
 interface CreateOportunidadBody {
@@ -1001,21 +1023,23 @@ export async function registerAuthRoutes(app: FastifyInstance) {
         /^\/api\/contact-lists\/[^/]+\/members\/?$/.test(path) &&
         req.method === "POST"
       ) {
-        if (!canPerformScopeAction(actor, "read_unassigned")) {
-          return reply.code(403).send({
-            error: "Contactos sin propietario: solo Admin",
-            code: "FORBIDDEN",
-          });
-        }
         const contactoId = (req.body as any)?.contactoId;
         if (typeof contactoId !== "string" || !UUID_RE.test(contactoId)) {
           return reply.code(404).send({ error: "Contacto no encontrado" });
         }
-        const contact = await pool.query(
-          "SELECT id FROM public.contactos WHERE id = $1 AND tenant_id = $2 LIMIT 1",
-          [contactoId, actor.tenantId],
-        );
-        if (!contact.rowCount)
+        const scope = await resolveVisibilityScope(pool, actor);
+        const [contact] = await db
+          .select({ id: contactos.id })
+          .from(contactos)
+          .where(
+            and(
+              eq(contactos.id, contactoId),
+              buildTenantVisibilityCondition(contactos.tenantId, actor),
+              buildOwnerVisibilityCondition(contactos.propietarioId, scope),
+            ),
+          )
+          .limit(1);
+        if (!contact)
           return reply.code(404).send({ error: "Contacto no encontrado" });
       }
 
@@ -2481,15 +2505,18 @@ export async function registerAuthRoutes(app: FastifyInstance) {
       return FieldPermissionService.filterFields(rows, entity, perms, "read");
     };
 
-    async function contactoEnTenant(
+    async function contactoVisibleEnScope(
       contactoId: string,
-      tenantId: string,
+      req: FastifyRequest,
     ): Promise<boolean> {
       const [contacto] = await db
         .select({ id: contactos.id })
         .from(contactos)
         .where(
-          and(eq(contactos.id, contactoId), eq(contactos.tenantId, tenantId)),
+          and(
+            eq(contactos.id, contactoId),
+            ...(await contactScopeConditions(req)),
+          ),
         )
         .limit(1);
       return !!contacto;
@@ -2518,51 +2545,6 @@ export async function registerAuthRoutes(app: FastifyInstance) {
       `);
       return result.rows[0]?.visible === true;
     }
-
-    app.addHook("preHandler", async (req, res) => {
-      if (!isAuthScopeV2Enabled()) return;
-      const path = req.url.split("?")[0];
-      const resource = /^\/api\/(contactos|companies)(?:\/|$)/.exec(path)?.[1];
-      if (!resource) return;
-      const actor = {
-        id: req.user!.id,
-        role: req.user!.role,
-        tenantId: req.tenantId || "",
-      };
-      const fullLegacyAccess = canPerformScopeAction(actor, "read_unassigned");
-      if (req.method !== "GET") {
-        if (!fullLegacyAccess) {
-          return res.code(403).send({
-            error: "Registro legado sin propietario: solo Admin",
-            code: "FORBIDDEN",
-          });
-        }
-        return;
-      }
-      if (fullLegacyAccess) return;
-      if (path === "/api/contactos" || path === "/api/companies") {
-        return res.send({ data: [], total: 0 });
-      }
-      if (path === "/api/contactos/export") {
-        res.header("Content-Type", "text/csv; charset=utf-8");
-        res.header(
-          "Content-Disposition",
-          'attachment; filename="contactos.csv"',
-        );
-        return res.send(
-          toCsv(["nombre", "email", "telefono", "empresa", "cargo"], []),
-        );
-      }
-      if (path === "/api/companies/export") {
-        res.header("Content-Type", "text/csv; charset=utf-8");
-        res.header(
-          "Content-Disposition",
-          'attachment; filename="empresas.csv"',
-        );
-        return res.send(toCsv(["nombre", "dominio"], []));
-      }
-      return res.code(404).send({ error: "No encontrado" });
-    });
 
     app.get(
       "/api/users",
@@ -2595,6 +2577,46 @@ export async function registerAuthRoutes(app: FastifyInstance) {
               : tenantCondition,
           )
           .orderBy(desc(users.createdAt));
+      },
+    );
+
+    app.get(
+      "/api/commercial-backfill/conflicts",
+      { preHandler: requireRole("admin") },
+      async (req, res) => {
+        const query = req.query as {
+          status?: string;
+          limit?: string;
+          offset?: string;
+        };
+        const status = query.status || "pending";
+        if (!["pending", "resolved"].includes(status)) {
+          return res.code(400).send({ error: "status inválido" });
+        }
+        const limit = Math.min(
+          200,
+          Math.max(1, Number.parseInt(query.limit || "50", 10) || 50),
+        );
+        const offset = Math.max(
+          0,
+          Number.parseInt(query.offset || "0", 10) || 0,
+        );
+        const conditions = [
+          eq(commercialBackfillConflicts.tenantId, req.tenantId || ""),
+          eq(commercialBackfillConflicts.status, status),
+        ];
+        const data = await db
+          .select()
+          .from(commercialBackfillConflicts)
+          .where(and(...conditions))
+          .orderBy(desc(commercialBackfillConflicts.detectedAt))
+          .limit(limit)
+          .offset(offset);
+        const [{ count: total }] = await db
+          .select({ count: count() })
+          .from(commercialBackfillConflicts)
+          .where(and(...conditions));
+        return { data, total: Number(total) };
       },
     );
 
@@ -3696,6 +3718,7 @@ export async function registerAuthRoutes(app: FastifyInstance) {
           q,
           sortBy = "createdAt",
           sortDir = "desc",
+          alcance,
         } = req.query;
         const conditions = [];
         if (q) {
@@ -3707,7 +3730,7 @@ export async function registerAuthRoutes(app: FastifyInstance) {
           );
         }
         if (isAuthScopeV2Enabled()) {
-          conditions.push(eq(contactos.tenantId, req.tenantId || ""));
+          conditions.push(...(await contactScopeConditions(req, alcance)));
         }
         const sortCol = CONTACTO_SORT[sortBy] || contactos.createdAt;
         const data = await db
@@ -3729,6 +3752,45 @@ export async function registerAuthRoutes(app: FastifyInstance) {
     // email con formato válido si se provee. Nunca se acepta tenantId del cliente.
     const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
     function validarContacto(body: any): string | null {
+      for (const field of [
+        "nombre",
+        "cargo",
+        "empresaId",
+        "email",
+        "telefono",
+      ]) {
+        if (
+          (body._requireComplete || body[field] !== undefined) &&
+          (typeof body[field] !== "string" || !body[field].trim())
+        ) {
+          return `${field} es obligatorio`;
+        }
+      }
+      if (body.empresaId !== undefined && !esUUID(String(body.empresaId))) {
+        return "empresaId inválido";
+      }
+      if (
+        body.tipo !== undefined &&
+        body.tipo !== null &&
+        ![
+          "aliado",
+          "tecnico",
+          "tomador_decision",
+          "dueno",
+          "ceo",
+          "administracion",
+        ].includes(body.tipo)
+      ) {
+        return "tipo inválido";
+      }
+      if (body.telefono !== undefined && body.telefono !== null) {
+        const telefono = String(body.telefono)
+          .trim()
+          .replace(/[()\s-]/g, "");
+        if (!/^\+?[0-9]{3,50}$/.test(telefono)) {
+          return "Teléfono inválido";
+        }
+      }
       if (body.nombre !== undefined) {
         const nombre = String(body.nombre ?? "").trim();
         if (!nombre) return "El nombre es obligatorio";
@@ -3745,20 +3807,105 @@ export async function registerAuthRoutes(app: FastifyInstance) {
       }
       return null;
     }
-    app.post("/api/contactos", async (req, res) => {
-      const { custom: customInput, ...rest } = req.body as any;
+
+    async function empresaParaContacto(empresaId: string, req: FastifyRequest) {
+      const actor = operationalActor(req);
+      const conditions = [
+        eq(companies.id, empresaId),
+        eq(companies.tenantId, actor.tenantId),
+      ];
+      if (isAuthScopeV2Enabled()) {
+        const scope = await resolveVisibilityScope(pool, actor);
+        conditions.push(
+          buildOwnerVisibilityCondition(companies.propietarioId, scope),
+        );
+      }
+      const [company] = await db
+        .select()
+        .from(companies)
+        .where(and(...conditions))
+        .limit(1);
+      return company;
+    }
+
+    async function createCommercialContact(
+      req: FastifyRequest,
+      input: Record<string, any>,
+    ): Promise<{
+      status: number;
+      body: any;
+      contacto?: typeof contactos.$inferSelect;
+    }> {
+      const { custom: customInput, ...rawBody } = input;
+      const rest = stripReadonly(rawBody);
       delete (rest as any).tenantId;
-      const errNombre = validarContacto({ ...rest, _requireNombre: true });
-      if (errNombre) return res.code(400).send({ error: errNombre });
-      if (typeof rest.nombre === "string") rest.nombre = rest.nombre.trim();
-      if (typeof rest.email === "string") rest.email = rest.email.trim();
+      const validationError = validarContacto({
+        ...rest,
+        _requireComplete: true,
+      });
+      if (validationError) {
+        return { status: 400, body: { error: validationError } };
+      }
+      rest.nombre = rest.nombre.trim();
+      rest.email = rest.email.trim().toLowerCase();
+      rest.telefono = rest.telefono.trim().replace(/[()\s-]/g, "");
+      const company = await empresaParaContacto(rest.empresaId, req);
+      if (!company) {
+        return { status: 404, body: { error: "Empresa no encontrada" } };
+      }
+      let propietarioId = req.user!.id;
+      if (isAuthScopeV2Enabled()) {
+        const scopedOwner = await resolveCreateOwner(
+          pool,
+          operationalActor(req),
+          rest.propietarioId,
+        );
+        if (!scopedOwner) {
+          return {
+            status: 403,
+            body: {
+              error: "Propietario fuera de alcance o acción no permitida",
+              code: "FORBIDDEN",
+            },
+          };
+        }
+        propietarioId = scopedOwner;
+      }
       const { custom, errors } = await sanitizeCustom("contacto", customInput);
-      if (errors.length)
-        return res.code(400).send({ error: errors.join("; ") });
-      const [contacto] = await db
-        .insert(contactos)
-        .values({ ...rest, custom, tenantId: req.tenantId ?? "default" })
-        .returning();
+      if (errors.length) {
+        return { status: 400, body: { error: errors.join("; ") } };
+      }
+      const contacto = await db.transaction(async (tx) => {
+        const [created] = await tx
+          .insert(contactos)
+          .values({
+            ...rest,
+            nombre: rest.nombre,
+            cargo: rest.cargo,
+            empresaId: rest.empresaId,
+            email: rest.email,
+            telefono: rest.telefono,
+            empresa: rest.empresa === undefined ? company.nombre : rest.empresa,
+            propietarioId,
+            custom,
+            tenantId: req.tenantId ?? "default",
+          })
+          .returning();
+        await tx
+          .insert(contactCompanies)
+          .values({ contactId: created.id, companyId: company.id })
+          .onConflictDoNothing();
+        return created;
+      });
+      return { status: 201, body: contacto, contacto };
+    }
+
+    app.post("/api/contactos", async (req, res) => {
+      const created = await createCommercialContact(req, req.body as any);
+      if (created.status !== 201) {
+        return res.code(created.status).send(created.body);
+      }
+      const contacto = created.contacto!;
       emitEvent("contacto.creado", {
         id: contacto.id,
         nombre: contacto.nombre,
@@ -3789,23 +3936,57 @@ export async function registerAuthRoutes(app: FastifyInstance) {
         const { custom: customInput, ...rawBody } = req.body;
         const body = stripReadonly(rawBody);
         delete (body as any).tenantId;
+        const scopeV2 = isAuthScopeV2Enabled();
+        const actor = operationalActor(req);
+        if (scopeV2 && !canPerformScopeAction(actor, "update")) {
+          return res.code(403).send({
+            error: "Acción no permitida para este rol",
+            code: "FORBIDDEN",
+          });
+        }
         const errUpd = validarContacto(body);
         if (errUpd) return res.code(400).send({ error: errUpd });
-        if (typeof (body as any).nombre === "string")
-          (body as any).nombre = (body as any).nombre.trim();
-        if (typeof (body as any).email === "string")
-          (body as any).email = (body as any).email.trim();
+        if (
+          body.propietarioId !== undefined &&
+          !esUUID(String(body.propietarioId))
+        ) {
+          return res.code(400).send({ error: "propietarioId inválido" });
+        }
+        const conditions = [eq(contactos.id, req.params.id)];
+        if (scopeV2) {
+          conditions.push(...(await contactScopeConditions(req)));
+        } else {
+          conditions.push(eq(contactos.tenantId, actor.tenantId || "default"));
+        }
         const [current] = await db
           .select()
           .from(contactos)
-          .where(
-            and(
-              eq(contactos.id, req.params.id),
-              eq(contactos.tenantId, (req as any).tenantId ?? "default"),
-            ),
-          )
+          .where(and(...conditions))
           .limit(1);
         if (!current) return res.code(404).send({ error: "No encontrado" });
+        if (
+          scopeV2 &&
+          body.propietarioId !== undefined &&
+          !(await canAssignOwner(pool, actor, body.propietarioId))
+        ) {
+          return res.code(403).send({
+            error: "Propietario fuera de alcance",
+            code: "FORBIDDEN",
+          });
+        }
+        let linkedCompany: typeof companies.$inferSelect | undefined;
+        if (body.empresaId !== undefined) {
+          linkedCompany = await empresaParaContacto(body.empresaId, req);
+          if (!linkedCompany) {
+            return res.code(404).send({ error: "Empresa no encontrada" });
+          }
+          if (body.empresa === undefined) body.empresa = linkedCompany.nombre;
+        }
+        if (typeof body.nombre === "string") body.nombre = body.nombre.trim();
+        if (typeof body.email === "string")
+          body.email = body.email.trim().toLowerCase();
+        if (typeof body.telefono === "string")
+          body.telefono = body.telefono.trim().replace(/[()\s-]/g, "");
         let custom = current.custom as Record<string, unknown>;
         if (customInput !== undefined) {
           const r = await sanitizeCustom("contacto", customInput);
@@ -3813,16 +3994,28 @@ export async function registerAuthRoutes(app: FastifyInstance) {
             return res.code(400).send({ error: r.errors.join("; ") });
           custom = { ...(current.custom as object), ...r.custom };
         }
-        const [contacto] = await db
-          .update(contactos)
-          .set({ ...body, custom, updatedAt: new Date() })
-          .where(
-            and(
-              eq(contactos.id, req.params.id),
-              eq(contactos.tenantId, (req as any).tenantId ?? "default"),
-            ),
-          )
-          .returning();
+        const contacto = await db.transaction(async (tx) => {
+          const [updated] = await tx
+            .update(contactos)
+            .set({
+              ...body,
+              tenantId:
+                scopeV2 && !current.tenantId
+                  ? actor.tenantId
+                  : current.tenantId,
+              custom,
+              updatedAt: new Date(),
+            })
+            .where(and(...conditions))
+            .returning();
+          if (updated && linkedCompany) {
+            await tx
+              .insert(contactCompanies)
+              .values({ contactId: updated.id, companyId: linkedCompany.id })
+              .onConflictDoNothing();
+          }
+          return updated;
+        });
         if (!contacto) return res.code(404).send({ error: "No encontrado" });
         return contacto;
       },
@@ -3831,15 +4024,21 @@ export async function registerAuthRoutes(app: FastifyInstance) {
     app.delete(
       "/api/contactos/:id",
       async (req: FastifyRequest<{ Params: ContactoParams }>, res) => {
-        const conditions = [eq(contactos.id, req.params.id)];
-        if (isAuthScopeV2Enabled()) {
-          conditions.push(eq(contactos.tenantId, req.tenantId || ""));
+        const scopeV2 = isAuthScopeV2Enabled();
+        const actor = operationalActor(req);
+        if (scopeV2 && !canPerformScopeAction(actor, "delete")) {
+          return res.code(403).send({
+            error: "Acción no permitida para este rol",
+            code: "FORBIDDEN",
+          });
         }
+        const conditions = [eq(contactos.id, req.params.id)];
+        if (scopeV2) conditions.push(...(await contactScopeConditions(req)));
         const deleted = await db
           .delete(contactos)
           .where(and(...conditions))
           .returning({ id: contactos.id });
-        if (isAuthScopeV2Enabled() && !deleted.length) {
+        if (scopeV2 && !deleted.length) {
           return res.code(404).send({ error: "No encontrado" });
         }
         return { ok: true };
@@ -3849,7 +4048,12 @@ export async function registerAuthRoutes(app: FastifyInstance) {
     app.get("/api/contactos/export", async (req, res) => {
       const conditions = [];
       if (isAuthScopeV2Enabled()) {
-        conditions.push(eq(contactos.tenantId, req.tenantId || ""));
+        conditions.push(
+          ...(await contactScopeConditions(
+            req,
+            (req.query as { alcance?: string }).alcance,
+          )),
+        );
       }
       const data = await db
         .select()
@@ -3861,7 +4065,18 @@ export async function registerAuthRoutes(app: FastifyInstance) {
       res.header("Content-Disposition", 'attachment; filename="contactos.csv"');
       return res.send(
         toCsv(
-          ["nombre", "email", "telefono", "empresa", "cargo"],
+          [
+            "nombre",
+            "email",
+            "telefono",
+            "empresa",
+            "empresaId",
+            "cargo",
+            "rol",
+            "ubicacion",
+            "tipo",
+            "propietarioId",
+          ],
           filtrarExport("contactos", req, data),
         ),
       );
@@ -3886,57 +4101,99 @@ export async function registerAuthRoutes(app: FastifyInstance) {
       let created = 0,
         updated = 0;
       const errors: string[] = [];
+      const scopeV2 = isAuthScopeV2Enabled();
+      const actor = operationalActor(req);
+      if (
+        scopeV2 &&
+        !canPerformScopeAction(actor, "create") &&
+        !canPerformScopeAction(actor, "update")
+      ) {
+        return res.code(403).send({
+          error: "Acción no permitida para este rol",
+          code: "FORBIDDEN",
+        });
+      }
       for (let i = 0; i < rows.length; i++) {
         const r = rows[i];
         const line = i + 2;
-        if (!r.nombre) {
-          errors.push(`Línea ${line}: nombre requerido`);
-          continue;
-        }
         try {
-          if (r.email) {
+          const email = r.email?.trim().toLowerCase();
+          const input: Record<string, any> = {
+            nombre: r.nombre,
+            cargo: r.cargo,
+            empresaId: r.empresaId || undefined,
+            email,
+            telefono: r.telefono,
+            empresa: r.empresa || undefined,
+            propietarioId: r.propietarioId || undefined,
+            rol: r.rol || null,
+            ubicacion: r.ubicacion || null,
+            tipo: r.tipo || null,
+          };
+          if (email) {
+            const existingConditions = [eq(contactos.email, email)];
+            if (scopeV2) {
+              existingConditions.push(...(await contactScopeConditions(req)));
+            }
             const [ex] = await db
               .select()
               .from(contactos)
-              .where(
-                and(
-                  eq(contactos.email, r.email),
-                  isAuthScopeV2Enabled()
-                    ? eq(contactos.tenantId, req.tenantId || "")
-                    : undefined,
-                ),
-              )
+              .where(and(...existingConditions))
               .limit(1);
             if (ex) {
-              await db
-                .update(contactos)
-                .set({
-                  nombre: r.nombre,
-                  telefono: r.telefono || null,
-                  empresa: r.empresa || null,
-                  cargo: r.cargo || null,
-                  updatedAt: new Date(),
-                })
-                .where(
-                  and(
-                    eq(contactos.id, ex.id),
-                    isAuthScopeV2Enabled()
-                      ? eq(contactos.tenantId, req.tenantId || "")
-                      : undefined,
-                  ),
-                );
+              if (scopeV2 && !canPerformScopeAction(actor, "update")) {
+                throw new Error("Acción no permitida para este rol");
+              }
+              const validationError = validarContacto(input);
+              if (validationError) throw new Error(validationError);
+              let linkedCompany: typeof companies.$inferSelect | undefined;
+              if (input.empresaId !== undefined) {
+                linkedCompany = await empresaParaContacto(input.empresaId, req);
+                if (!linkedCompany) throw new Error("Empresa no encontrada");
+                if (input.empresa === undefined) {
+                  input.empresa = linkedCompany.nombre;
+                }
+              }
+              if (
+                scopeV2 &&
+                input.propietarioId !== undefined &&
+                !(await canAssignOwner(pool, actor, input.propietarioId))
+              ) {
+                throw new Error("Propietario fuera de alcance");
+              }
+              await db.transaction(async (tx) => {
+                await tx
+                  .update(contactos)
+                  .set({
+                    nombre: input.nombre.trim(),
+                    telefono: input.telefono
+                      ? input.telefono.trim().replace(/[()\s-]/g, "")
+                      : null,
+                    empresa: input.empresa ?? ex.empresa,
+                    empresaId: linkedCompany?.id ?? ex.empresaId,
+                    propietarioId: input.propietarioId ?? ex.propietarioId,
+                    cargo: input.cargo || null,
+                    rol: input.rol,
+                    ubicacion: input.ubicacion,
+                    tipo: input.tipo,
+                    updatedAt: new Date(),
+                  })
+                  .where(and(...existingConditions, eq(contactos.id, ex.id)));
+                if (linkedCompany) {
+                  await tx
+                    .insert(contactCompanies)
+                    .values({ contactId: ex.id, companyId: linkedCompany.id })
+                    .onConflictDoNothing();
+                }
+              });
               updated++;
               continue;
             }
           }
-          await db.insert(contactos).values({
-            nombre: r.nombre,
-            email: r.email || null,
-            telefono: r.telefono || null,
-            empresa: r.empresa || null,
-            cargo: r.cargo || null,
-            tenantId: req.tenantId ?? "default",
-          });
+          const result = await createCommercialContact(req, input);
+          if (result.status !== 201) {
+            throw new Error(result.body.error || "No se pudo crear");
+          }
           created++;
         } catch (e: any) {
           errors.push(`Línea ${line}: ${e?.message || "error"}`);
@@ -3957,6 +4214,7 @@ export async function registerAuthRoutes(app: FastifyInstance) {
         req: FastifyRequest<{
           Body: { ids: string[]; action: string; payload: any };
         }>,
+        res,
       ) => {
         const { ids, action, payload } = req.body;
         if (!ids || !Array.isArray(ids) || ids.length === 0) {
@@ -3968,9 +4226,30 @@ export async function registerAuthRoutes(app: FastifyInstance) {
 
         const succeeded: string[] = [];
         const failed: { id: string; error: string }[] = [];
-        const tenantId = (req as any).tenantId ?? "default";
+        const scopeV2 = isAuthScopeV2Enabled();
+        const actor = operationalActor(req);
+        if (scopeV2) {
+          const actionCapability: "delete" | "assign" | "bulk" =
+            action === "delete"
+              ? "delete"
+              : action === "assign"
+                ? "assign"
+                : "bulk";
+          if (
+            !canPerformScopeAction(actor, "bulk") ||
+            !canPerformScopeAction(actor, actionCapability)
+          ) {
+            return res.code(403).send({
+              error: "Acción bulk no permitida para este rol",
+              code: "FORBIDDEN",
+            });
+          }
+        }
+        const scopeConditions = scopeV2
+          ? await contactScopeConditions(req)
+          : [eq(contactos.tenantId, actor.tenantId || "default")];
         const inScope = (id: string) =>
-          and(eq(contactos.id, id), eq(contactos.tenantId, tenantId));
+          and(eq(contactos.id, id), ...scopeConditions);
 
         for (const id of ids) {
           try {
@@ -3984,9 +4263,12 @@ export async function registerAuthRoutes(app: FastifyInstance) {
                 break;
               }
               case "assign": {
-                // Contactos don't have propietarioId, but could have a custom field
-                if (payload?.assignedTo === undefined) {
-                  throw new Error("payload.assignedTo requerido");
+                const ownerId = payload?.propietarioId ?? payload?.assignedTo;
+                if (ownerId === undefined) {
+                  throw new Error("payload.propietarioId requerido");
+                }
+                if (scopeV2 && !(await canAssignOwner(pool, actor, ownerId))) {
+                  throw new Error("Propietario fuera de alcance");
                 }
                 const existing = await db
                   .select({ custom: contactos.custom })
@@ -3999,10 +4281,12 @@ export async function registerAuthRoutes(app: FastifyInstance) {
                 await db
                   .update(contactos)
                   .set({
+                    propietarioId: ownerId,
                     custom: {
                       ...currentCustom,
-                      assignedTo: payload?.assignedTo,
+                      assignedTo: ownerId,
                     },
+                    updatedAt: new Date(),
                   })
                   .where(inScope(id));
                 break;
@@ -4435,37 +4719,69 @@ export async function registerAuthRoutes(app: FastifyInstance) {
           q,
           sortBy = "createdAt",
           sortDir = "desc",
+          alcance,
         } = req.query;
-        const conditions = q
-          ? or(
+        const conditions = [];
+        if (q) {
+          conditions.push(
+            or(
               ilike(companies.nombre, `%${q}%`),
               ilike(companies.dominio, `%${q}%`),
-            )
-          : undefined;
+            ),
+          );
+        }
+        if (isAuthScopeV2Enabled()) {
+          conditions.push(...(await companyScopeConditions(req, alcance)));
+        }
         const sortCol = COMPANY_SORT[sortBy] || companies.createdAt;
         const data = await db
           .select()
           .from(companies)
-          .where(conditions)
+          .where(and(...conditions))
           .orderBy(sortDir === "asc" ? asc(sortCol) : desc(sortCol))
           .limit(parseInt(limit))
           .offset(parseInt(offset));
         const [{ count: total }] = await db
           .select({ count: count() })
           .from(companies)
-          .where(conditions);
+          .where(and(...conditions));
         return { data, total: Number(total) };
       },
     );
 
     app.post("/api/companies", async (req, res) => {
       const { custom: customInput, ...rest } = req.body as any;
+      delete (rest as any).tenantId;
+      if (typeof rest.nombre !== "string" || !rest.nombre.trim()) {
+        return res.code(400).send({ error: "nombre es obligatorio" });
+      }
+      rest.nombre = rest.nombre.trim();
+      let propietarioId = req.user!.id;
+      if (isAuthScopeV2Enabled()) {
+        const scopedOwner = await resolveCreateOwner(
+          pool,
+          operationalActor(req),
+          rest.propietarioId,
+        );
+        if (!scopedOwner) {
+          return res.code(403).send({
+            error: "Propietario fuera de alcance o acción no permitida",
+            code: "FORBIDDEN",
+          });
+        }
+        propietarioId = scopedOwner;
+      }
       const { custom, errors } = await sanitizeCustom("empresa", customInput);
       if (errors.length)
         return res.code(400).send({ error: errors.join("; ") });
       const [company] = await db
         .insert(companies)
-        .values({ ...rest, custom })
+        .values({
+          ...rest,
+          propietarioId,
+          tenantId: req.tenantId ?? "default",
+          custom,
+        })
         .returning();
       return res.code(201).send(company);
     });
@@ -4473,24 +4789,27 @@ export async function registerAuthRoutes(app: FastifyInstance) {
     app.get(
       "/api/companies/:id",
       async (req: FastifyRequest<{ Params: CompanyParams }>, res) => {
+        const conditions = [eq(companies.id, req.params.id)];
+        if (isAuthScopeV2Enabled()) {
+          conditions.push(...(await companyScopeConditions(req)));
+        }
         const [company] = await db
           .select()
           .from(companies)
-          .where(eq(companies.id, req.params.id))
+          .where(and(...conditions))
           .limit(1);
         if (!company) return res.code(404).send({ error: "No encontrada" });
+        const memberConditions = [
+          eq(contactCompanies.companyId, req.params.id),
+        ];
+        if (isAuthScopeV2Enabled()) {
+          memberConditions.push(...(await contactScopeConditions(req)));
+        }
         const members = await db
           .select({ contacto: contactos })
           .from(contactCompanies)
           .innerJoin(contactos, eq(contactCompanies.contactId, contactos.id))
-          .where(
-            and(
-              eq(contactCompanies.companyId, req.params.id),
-              isAuthScopeV2Enabled()
-                ? eq(contactos.tenantId, req.tenantId || "")
-                : undefined,
-            ),
-          );
+          .where(and(...memberConditions));
         return { ...company, contactos: members.map((m) => m.contacto) };
       },
     );
@@ -4506,12 +4825,46 @@ export async function registerAuthRoutes(app: FastifyInstance) {
       ) => {
         const { custom: customInput, ...rawBody } = req.body;
         const body = stripReadonly(rawBody);
+        delete (body as any).tenantId;
+        const scopeV2 = isAuthScopeV2Enabled();
+        const actor = operationalActor(req);
+        if (scopeV2 && !canPerformScopeAction(actor, "update")) {
+          return res.code(403).send({
+            error: "Acción no permitida para este rol",
+            code: "FORBIDDEN",
+          });
+        }
+        if (
+          body.nombre !== undefined &&
+          (typeof body.nombre !== "string" || !body.nombre.trim())
+        ) {
+          return res.code(400).send({ error: "El nombre es obligatorio" });
+        }
+        if (
+          body.propietarioId !== undefined &&
+          !esUUID(String(body.propietarioId))
+        ) {
+          return res.code(400).send({ error: "propietarioId inválido" });
+        }
+        if (typeof body.nombre === "string") body.nombre = body.nombre.trim();
+        const conditions = [eq(companies.id, req.params.id)];
+        if (scopeV2) conditions.push(...(await companyScopeConditions(req)));
         const [current] = await db
           .select()
           .from(companies)
-          .where(eq(companies.id, req.params.id))
+          .where(and(...conditions))
           .limit(1);
         if (!current) return res.code(404).send({ error: "No encontrada" });
+        if (
+          scopeV2 &&
+          body.propietarioId !== undefined &&
+          !(await canAssignOwner(pool, actor, body.propietarioId))
+        ) {
+          return res.code(403).send({
+            error: "Propietario fuera de alcance",
+            code: "FORBIDDEN",
+          });
+        }
         let custom = current.custom as Record<string, unknown>;
         if (customInput !== undefined) {
           const r = await sanitizeCustom("empresa", customInput);
@@ -4521,9 +4874,17 @@ export async function registerAuthRoutes(app: FastifyInstance) {
         }
         const [company] = await db
           .update(companies)
-          .set({ ...body, custom, updatedAt: new Date() })
-          .where(eq(companies.id, req.params.id))
+          .set({
+            ...body,
+            tenantId: scopeV2
+              ? (current.tenantId ?? actor.tenantId)
+              : current.tenantId,
+            custom,
+            updatedAt: new Date(),
+          })
+          .where(and(...conditions))
           .returning();
+        if (!company) return res.code(404).send({ error: "No encontrada" });
         return company;
       },
     );
@@ -4531,10 +4892,36 @@ export async function registerAuthRoutes(app: FastifyInstance) {
     app.delete(
       "/api/companies/:id",
       async (req: FastifyRequest<{ Params: CompanyParams }>, res) => {
-        await db
-          .delete(contactCompanies)
-          .where(eq(contactCompanies.companyId, req.params.id));
-        await db.delete(companies).where(eq(companies.id, req.params.id));
+        const scopeV2 = isAuthScopeV2Enabled();
+        const actor = operationalActor(req);
+        if (scopeV2 && !canPerformScopeAction(actor, "delete")) {
+          return res.code(403).send({
+            error: "Acción no permitida para este rol",
+            code: "FORBIDDEN",
+          });
+        }
+        const conditions = [eq(companies.id, req.params.id)];
+        if (scopeV2) conditions.push(...(await companyScopeConditions(req)));
+        const [visibleCompany] = await db
+          .select({ id: companies.id })
+          .from(companies)
+          .where(and(...conditions))
+          .limit(1);
+        if (scopeV2 && !visibleCompany) {
+          return res.code(404).send({ error: "No encontrada" });
+        }
+        const deleted = await db.transaction(async (tx) => {
+          await tx
+            .delete(contactCompanies)
+            .where(eq(contactCompanies.companyId, req.params.id));
+          return tx
+            .delete(companies)
+            .where(and(...conditions))
+            .returning({ id: companies.id });
+        });
+        if (scopeV2 && !deleted.length) {
+          return res.code(404).send({ error: "No encontrada" });
+        }
         return { ok: true };
       },
     );
@@ -4612,15 +4999,41 @@ export async function registerAuthRoutes(app: FastifyInstance) {
     });
 
     app.get("/api/companies/export", async (req, res) => {
+      const conditions = [];
+      if (isAuthScopeV2Enabled()) {
+        conditions.push(
+          ...(await companyScopeConditions(
+            req,
+            (req.query as { alcance?: string }).alcance,
+          )),
+        );
+      }
       const data = await db
         .select()
         .from(companies)
+        .where(and(...conditions))
         .orderBy(desc(companies.createdAt))
         .limit(5000);
       res.header("Content-Type", "text/csv; charset=utf-8");
       res.header("Content-Disposition", 'attachment; filename="empresas.csv"');
       return res.send(
-        toCsv(["nombre", "dominio"], filtrarExport("empresas", req, data)),
+        toCsv(
+          [
+            "nombre",
+            "razonSocial",
+            "direccion",
+            "ciudad",
+            "estado",
+            "vertical",
+            "giro",
+            "origen",
+            "condicionesCompra",
+            "dominio",
+            "propietarioId",
+            "tenantId",
+          ],
+          filtrarExport("empresas", req, data),
+        ),
       );
     });
 
@@ -4735,31 +5148,79 @@ export async function registerAuthRoutes(app: FastifyInstance) {
         const { contactoId } = req.body as { contactoId: string };
         if (!contactoId)
           return res.code(400).send({ error: "contactoId requerido" });
+        const scopeV2 = isAuthScopeV2Enabled();
+        const actor = operationalActor(req);
+        if (scopeV2 && !canPerformScopeAction(actor, "update")) {
+          return res.code(403).send({
+            error: "Acción no permitida para este rol",
+            code: "FORBIDDEN",
+          });
+        }
+        const companyConditions = [eq(companies.id, req.params.id)];
+        if (scopeV2)
+          companyConditions.push(...(await companyScopeConditions(req)));
         const [company] = await db
           .select()
           .from(companies)
-          .where(eq(companies.id, req.params.id))
+          .where(and(...companyConditions))
           .limit(1);
         if (!company)
           return res.code(404).send({ error: "Empresa no encontrada" });
+        const contactConditions = [eq(contactos.id, contactoId)];
+        if (scopeV2)
+          contactConditions.push(...(await contactScopeConditions(req)));
         const [contacto] = await db
           .select()
           .from(contactos)
-          .where(
-            and(
-              eq(contactos.id, contactoId),
-              isAuthScopeV2Enabled()
-                ? eq(contactos.tenantId, req.tenantId || "")
-                : undefined,
-            ),
-          )
+          .where(and(...contactConditions))
           .limit(1);
         if (!contacto)
           return res.code(404).send({ error: "Contacto no encontrado" });
-        await db
-          .insert(contactCompanies)
-          .values({ contactId: contactoId, companyId: req.params.id })
-          .onConflictDoNothing();
+        if (
+          scopeV2 &&
+          company.tenantId &&
+          company.tenantId !== contacto.tenantId
+        ) {
+          return res.code(404).send({ error: "Contacto no encontrado" });
+        }
+        await db.transaction(async (tx) => {
+          if (scopeV2 && !company.tenantId && company.propietarioId) {
+            await tx
+              .update(companies)
+              .set({ tenantId: actor.tenantId, updatedAt: new Date() })
+              .where(
+                and(
+                  eq(companies.id, company.id),
+                  sql`${companies.tenantId} IS NULL`,
+                ),
+              );
+          }
+          if (
+            scopeV2 &&
+            !contacto.empresaId &&
+            contacto.propietarioId &&
+            (company.tenantId || company.propietarioId)
+          ) {
+            await tx
+              .update(contactos)
+              .set({
+                empresaId: company.id,
+                empresa: contacto.empresa ?? company.nombre,
+                tenantId: contacto.tenantId ?? actor.tenantId,
+                updatedAt: new Date(),
+              })
+              .where(
+                and(
+                  eq(contactos.id, contacto.id),
+                  sql`${contactos.empresaId} IS NULL`,
+                ),
+              );
+          }
+          await tx
+            .insert(contactCompanies)
+            .values({ contactId: contactoId, companyId: req.params.id })
+            .onConflictDoNothing();
+        });
         return res.code(201).send({ ok: true });
       },
     );
@@ -4767,11 +5228,33 @@ export async function registerAuthRoutes(app: FastifyInstance) {
     app.delete(
       "/api/companies/:id/contacts/:contactoId",
       async (req: FastifyRequest<{ Params: CompanyContactParams }>, res) => {
+        const scopeV2 = isAuthScopeV2Enabled();
+        const actor = operationalActor(req);
+        if (scopeV2 && !canPerformScopeAction(actor, "update")) {
+          return res.code(403).send({
+            error: "Acción no permitida para este rol",
+            code: "FORBIDDEN",
+          });
+        }
         if (
-          isAuthScopeV2Enabled() &&
-          !(await contactoEnTenant(req.params.contactoId, req.tenantId || ""))
+          scopeV2 &&
+          !(await contactoVisibleEnScope(req.params.contactoId, req))
         ) {
           return res.code(404).send({ error: "Contacto no encontrado" });
+        }
+        if (scopeV2) {
+          const [company] = await db
+            .select({ id: companies.id })
+            .from(companies)
+            .where(
+              and(
+                eq(companies.id, req.params.id),
+                ...(await companyScopeConditions(req)),
+              ),
+            )
+            .limit(1);
+          if (!company)
+            return res.code(404).send({ error: "Empresa no encontrada" });
         }
         await db
           .delete(contactCompanies)
@@ -4790,15 +5273,19 @@ export async function registerAuthRoutes(app: FastifyInstance) {
       async (req: FastifyRequest<{ Params: ContactoParams }>, res) => {
         if (
           isAuthScopeV2Enabled() &&
-          !(await contactoEnTenant(req.params.id, req.tenantId || ""))
+          !(await contactoVisibleEnScope(req.params.id, req))
         ) {
           return res.code(404).send({ error: "Contacto no encontrado" });
+        }
+        const conditions = [eq(contactCompanies.contactId, req.params.id)];
+        if (isAuthScopeV2Enabled()) {
+          conditions.push(...(await companyScopeConditions(req)));
         }
         const rows = await db
           .select({ company: companies })
           .from(contactCompanies)
           .innerJoin(companies, eq(contactCompanies.companyId, companies.id))
-          .where(eq(contactCompanies.contactId, req.params.id));
+          .where(and(...conditions));
         return rows.map((r) => r.company);
       },
     );
@@ -6577,36 +7064,40 @@ export async function registerAuthRoutes(app: FastifyInstance) {
       "/api/email-subscriptions",
       { preHandler: requireRole("admin") },
       async (req, res) => {
-        const { contactoId, listaId, email, nombre } = req.body as {
-          contactoId?: string;
-          listaId?: string;
-          email?: string;
-          nombre?: string;
-        };
-        // Si no se proporciona contactoId, crear/obtener contacto por email
+        const body = req.body as Record<string, any>;
+        const { contactoId, listaId, email, nombre } = body;
+        const scopeV2 = isAuthScopeV2Enabled();
+        // Si no se proporciona contactoId, crear/obtener contacto por email.
+        // Las altas nuevas comparten exactamente el contrato de POST /contactos.
         let finalContactoId = contactoId;
         if (!finalContactoId && email) {
+          const normalizedEmail = String(email).trim().toLowerCase();
+          const conditions = [eq(contactos.email, normalizedEmail)];
+          if (scopeV2) conditions.push(...(await contactScopeConditions(req)));
           const [existing] = await db
             .select()
             .from(contactos)
-            .where(eq(contactos.email, email))
+            .where(and(...conditions))
             .limit(1);
           if (existing) {
             finalContactoId = existing.id;
           } else {
-            const [newContact] = await db
-              .insert(contactos)
-              .values({
-                nombre: nombre || email,
-                email,
-                tenantId: req.tenantId ?? "default",
-              })
-              .returning();
-            finalContactoId = newContact.id;
+            const created = await createCommercialContact(req, {
+              ...body,
+              nombre: nombre || normalizedEmail,
+              email: normalizedEmail,
+            });
+            if (created.status !== 201) {
+              return res.code(created.status).send(created.body);
+            }
+            finalContactoId = created.contacto!.id;
           }
         }
         if (!finalContactoId) {
           return res.code(400).send({ error: "contactoId o email requeridos" });
+        }
+        if (scopeV2 && !(await contactoVisibleEnScope(finalContactoId, req))) {
+          return res.code(404).send({ error: "Contacto no encontrado" });
         }
         const { randomUUID } = await import("crypto");
         const token = randomUUID();
@@ -6857,7 +7348,7 @@ export async function registerAuthRoutes(app: FastifyInstance) {
         const { limit = "50" } = req.query;
         if (
           isAuthScopeV2Enabled() &&
-          !(await contactoEnTenant(req.params.id, req.tenantId || ""))
+          !(await contactoVisibleEnScope(req.params.id, req))
         ) {
           return res.code(404).send({ error: "Contacto no encontrado" });
         }

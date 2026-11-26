@@ -11,6 +11,7 @@ import {
   vi,
 } from "vitest";
 import { pool } from "./test/setup.js";
+import { withLegacyCommercialRows } from "./test/commercialFixtures.js";
 import { registerAuthRoutes } from "./routes/index.js";
 import { generateToken } from "./services/auth.js";
 import { redis } from "./services/redis.js";
@@ -160,10 +161,12 @@ async function user(
 
 async function createContact(tenantId: string, label: string) {
   const id = randomUUID();
-  await pool.query(
-    "INSERT INTO contactos(id, tenant_id, nombre, email) VALUES ($1, $2, $3, $4)",
-    [id, tenantId, label, `${tag}-${label}@test.local`],
-  );
+  await withLegacyCommercialRows(pool, async (client) => {
+    await client.query(
+      "INSERT INTO contactos(id, tenant_id, nombre, email) VALUES ($1, $2, $3, $4)",
+      [id, tenantId, label, `${tag}-${label}@test.local`],
+    );
+  });
   return id;
 }
 

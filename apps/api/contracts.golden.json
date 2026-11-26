@@ -40,6 +40,7 @@
     "GET /api/auth/sso/status",
     "GET /api/automatizaciones",
     "GET /api/calendario",
+    "GET /api/commercial-backfill/conflicts",
     "GET /api/companies",
     "GET /api/companies/:id",
     "GET /api/companies/export",
@@ -183,7 +184,7 @@
     "PUT /api/users/:id",
     "PUT /api/users/:id/permisos"
   ],
-  "routeCount": 182,
+  "routeCount": 183,
   "schema": {
     "tenants": {
       "exportName": "tenants",
@@ -279,11 +280,16 @@
       "columns": [
         "id",
         "tenantId",
+        "empresaId",
+        "propietarioId",
         "nombre",
         "email",
         "telefono",
         "empresa",
         "cargo",
+        "rol",
+        "ubicacion",
+        "tipo",
         "custom",
         "leadScore",
         "createdAt",
@@ -292,7 +298,24 @@
     },
     "companies": {
       "exportName": "companies",
-      "columns": ["id", "nombre", "dominio", "custom", "createdAt", "updatedAt"]
+      "columns": [
+        "id",
+        "tenantId",
+        "propietarioId",
+        "nombre",
+        "razonSocial",
+        "direccion",
+        "ciudad",
+        "estado",
+        "vertical",
+        "giro",
+        "origen",
+        "condicionesCompra",
+        "dominio",
+        "custom",
+        "createdAt",
+        "updatedAt"
+      ]
     },
     "microsoft_config": {
       "exportName": "microsoftConfig",
@@ -692,6 +715,23 @@
     "permisos": {
       "exportName": "permisos",
       "columns": ["userId", "modulo", "r", "w", "x"]
+    },
+    "commercial_backfill_conflicts": {
+      "exportName": "commercialBackfillConflicts",
+      "columns": [
+        "id",
+        "migrationVersion",
+        "entityType",
+        "entityId",
+        "conflictType",
+        "tenantId",
+        "details",
+        "status",
+        "detectedAt",
+        "resolvedAt",
+        "resolvedBy",
+        "resolution"
+      ]
     },
     "role_migration_audit": {
       "exportName": "roleMigrationAudit",

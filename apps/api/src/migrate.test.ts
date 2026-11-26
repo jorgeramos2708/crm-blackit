@@ -1,4 +1,5 @@
 import { spawn } from "node:child_process";
+import { randomUUID } from "node:crypto";
 import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import pg from "pg";
@@ -20,7 +21,10 @@ interface MigrationResult {
   stderr: string;
 }
 
-function startMigration(superadminEmail = "") {
+function startMigration(
+  superadminEmail = "",
+  extraEnv: Record<string, string> = {},
+) {
   let finished = false;
   const result = new Promise<MigrationResult>((resolveResult, reject) => {
     const child = spawn(process.execPath, [tsxCli, "src/migrate.ts"], {
@@ -29,6 +33,7 @@ function startMigration(superadminEmail = "") {
         ...process.env,
         DATABASE_URL: databaseUrl,
         SUPERADMIN_EMAIL: superadminEmail,
+        ...extraEnv,
       },
       stdio: ["ignore", "pipe", "pipe"],
     });
@@ -47,8 +52,11 @@ function startMigration(superadminEmail = "") {
   return { result, hasFinished: () => finished };
 }
 
-function runMigration(superadminEmail = ""): Promise<MigrationResult> {
-  return startMigration(superadminEmail).result;
+function runMigration(
+  superadminEmail = "",
+  extraEnv: Record<string, string> = {},
+): Promise<MigrationResult> {
+  return startMigration(superadminEmail, extraEnv).result;
 }
 
 function runSeed(): Promise<MigrationResult> {
@@ -71,6 +79,18 @@ function runSeed(): Promise<MigrationResult> {
 
 const describeMigration = databaseUrl ? describe : describe.skip;
 const pool = new pg.Pool({ connectionString: databaseUrl });
+
+async function allowLegacyCommercialRows() {
+  await pool.query(
+    "DELETE FROM public.schema_migrations WHERE version = '003'",
+  );
+  await pool.query(
+    "ALTER TABLE public.contactos DROP CONSTRAINT IF EXISTS contactos_commercial_required_check",
+  );
+  await pool.query(
+    "ALTER TABLE public.companies DROP CONSTRAINT IF EXISTS companies_commercial_required_check",
+  );
+}
 
 describeMigration("historial del bootstrap", () => {
   beforeEach(async () => {
@@ -96,7 +116,7 @@ describeMigration("historial del bootstrap", () => {
        FROM public.schema_migrations
        ORDER BY version`,
     );
-    expect(history.rows).toHaveLength(2);
+    expect(history.rows).toHaveLength(3);
     expect(history.rows[0]).toMatchObject({
       version: "001",
       name: "bootstrap",
@@ -104,6 +124,10 @@ describeMigration("historial del bootstrap", () => {
     expect(history.rows[1]).toMatchObject({
       version: "002",
       name: "roles_hierarchy",
+    });
+    expect(history.rows[2]).toMatchObject({
+      version: "003",
+      name: "commercial_fields_ownership",
     });
     for (const row of history.rows) {
       expect(row.checksum).toMatch(/^[a-f0-9]{64}$/);
@@ -150,6 +174,98 @@ describeMigration("historial del bootstrap", () => {
       index_name: "users_manager_id_idx",
       delete_action: "r",
     });
+  }, 120_000);
+
+  it("expande contactos y companies sin NOT NULL destructivo y restringe altas nuevas", async () => {
+    const migrated = await runMigration();
+    expect(migrated.code, migrated.stderr).toBe(0);
+
+    const columns = await pool.query(
+      `SELECT table_name, column_name, is_nullable
+       FROM information_schema.columns
+       WHERE table_schema = 'public'
+         AND ((table_name = 'contactos' AND column_name IN ('empresa_id', 'propietario_id'))
+           OR (table_name = 'companies' AND column_name IN ('tenant_id', 'propietario_id')))
+       ORDER BY table_name, column_name`,
+    );
+    expect(columns.rows).toEqual([
+      {
+        table_name: "companies",
+        column_name: "propietario_id",
+        is_nullable: "YES",
+      },
+      { table_name: "companies", column_name: "tenant_id", is_nullable: "YES" },
+      {
+        table_name: "contactos",
+        column_name: "empresa_id",
+        is_nullable: "YES",
+      },
+      {
+        table_name: "contactos",
+        column_name: "propietario_id",
+        is_nullable: "YES",
+      },
+    ]);
+
+    const constraints = await pool.query(
+      `SELECT conname, convalidated FROM pg_constraint
+       WHERE conname IN (
+         'contactos_commercial_required_check',
+         'companies_commercial_required_check'
+       ) ORDER BY conname`,
+    );
+    expect(constraints.rows).toEqual([
+      { conname: "companies_commercial_required_check", convalidated: false },
+      { conname: "contactos_commercial_required_check", convalidated: false },
+    ]);
+    await expect(
+      pool.query(
+        "INSERT INTO public.companies(nombre) VALUES ('Nueva incompleta')",
+      ),
+    ).rejects.toMatchObject({ code: "23514" });
+    await expect(
+      pool.query(
+        "INSERT INTO public.contactos(nombre) VALUES ('Nuevo incompleto')",
+      ),
+    ).rejects.toMatchObject({ code: "23514" });
+
+    const tenant = await pool.query<{ id: string }>(
+      "INSERT INTO public.tenants(nombre, subdominio) VALUES ('Constraints', 'constraints') RETURNING id",
+    );
+    const owner = await pool.query<{ id: string }>(
+      `INSERT INTO public.users(email, password_hash, name, role, tenant_id)
+       VALUES ('constraints@test.local', 'hash', 'Constraints', 'admin', $1)
+       RETURNING id`,
+      [tenant.rows[0].id],
+    );
+    const company = await pool.query<{ id: string }>(
+      `INSERT INTO public.companies(tenant_id, propietario_id, nombre)
+       VALUES ($1, $2, 'Constraints') RETURNING id`,
+      [tenant.rows[0].id, owner.rows[0].id],
+    );
+    for (const field of ["cargo", "email", "telefono"] as const) {
+      const values: Record<typeof field, string | null> = {
+        cargo: "CTO",
+        email: "constraints-contact@test.local",
+        telefono: "+525512345678",
+      };
+      values[field] = null;
+      await expect(
+        pool.query(
+          `INSERT INTO public.contactos(
+             tenant_id, empresa_id, propietario_id, nombre, cargo, email, telefono
+           ) VALUES ($1, $2, $3, 'Constraints', $4, $5, $6)`,
+          [
+            tenant.rows[0].id,
+            company.rows[0].id,
+            owner.rows[0].id,
+            values.cargo,
+            values.email,
+            values.telefono,
+          ],
+        ),
+      ).rejects.toMatchObject({ code: "23514" });
+    }
   }, 120_000);
 
   it("siembra admin@crm.local como superadmin activo una sola vez", async () => {
@@ -212,7 +328,7 @@ describeMigration("historial del bootstrap", () => {
     const history = await pool.query(
       "SELECT count(*)::int AS count FROM public.schema_migrations",
     );
-    expect(history.rows[0].count).toBe(2);
+    expect(history.rows[0].count).toBe(3);
   }, 120_000);
 
   it("exige el admin explícito, mapea legado y audita roles desconocidos", async () => {
@@ -377,5 +493,418 @@ describeMigration("historial del bootstrap", () => {
 
     expect(waitingForLock).toBe(true);
     expect(result.code, result.stderr).toBe(0);
+  }, 120_000);
+
+  it("backfill 003 sólo infiere relaciones unívocas, registra ambiguos y es idempotente", async () => {
+    expect((await runMigration()).code).toBe(0);
+    await allowLegacyCommercialRows();
+
+    const tenantA = randomUUID();
+    const tenantB = randomUUID();
+    const ownerA = randomUUID();
+    const ownerA2 = randomUUID();
+    const ownerB = randomUUID();
+    for (const [id, label] of [
+      [tenantA, "a"],
+      [tenantB, "b"],
+    ] as const) {
+      await pool.query(
+        "INSERT INTO public.tenants(id, nombre, subdominio) VALUES ($1, $2, $3)",
+        [id, `T007 ${label}`, `t007-${label}-${id.slice(0, 8)}`],
+      );
+    }
+    for (const [id, tenantId, label] of [
+      [ownerA, tenantA, "a"],
+      [ownerA2, tenantA, "a2"],
+      [ownerB, tenantB, "b"],
+    ] as const) {
+      await pool.query(
+        `INSERT INTO public.users(id, email, password_hash, name, role, tenant_id)
+         VALUES ($1, $2, 'unused', $2, 'ventas', $3)`,
+        [id, `${label}-${id}@test.local`, tenantId],
+      );
+    }
+
+    const ids = Object.fromEntries(
+      [
+        "uniqueCompany",
+        "nameCompany",
+        "ambiguousCompany1",
+        "ambiguousCompany2",
+        "duplicateCompany1",
+        "duplicateCompany2",
+        "crossCompany",
+        "ownerAmbCompany",
+        "mixedOwnerCompany",
+        "crossOwnerCompany",
+        "orphanCompany",
+        "uniqueContact",
+        "nameContact",
+        "ambiguousContact",
+        "duplicateContact",
+        "crossContactA",
+        "crossContactB",
+        "ownerAmbContact",
+        "mixedOwnerContact",
+        "crossOwnerContact",
+        "orphanContact",
+        "pipeline",
+        "stage",
+      ].map((key) => [key, randomUUID()]),
+    );
+    for (const [key, nombre] of [
+      ["uniqueCompany", "Unique relation"],
+      ["nameCompany", "Exact unique"],
+      ["ambiguousCompany1", "Ambiguous one"],
+      ["ambiguousCompany2", "Ambiguous two"],
+      ["duplicateCompany1", "Duplicate exact"],
+      ["duplicateCompany2", "Duplicate exact"],
+      ["crossCompany", "Cross tenant"],
+      ["ownerAmbCompany", "Owner ambiguous"],
+      ["mixedOwnerCompany", "Mixed owner"],
+      ["crossOwnerCompany", "Cross owner"],
+      ["orphanCompany", "Orphan"],
+    ] as const) {
+      await pool.query(
+        "INSERT INTO public.companies(id, nombre) VALUES ($1, $2)",
+        [ids[key], nombre],
+      );
+    }
+    for (const [key, tenantId, nombre, empresa] of [
+      ["uniqueContact", tenantA, "Unique contact", "Legacy text"],
+      ["nameContact", tenantA, "Name contact", "Exact unique"],
+      ["ambiguousContact", tenantA, "Ambiguous contact", "Ambiguous one"],
+      ["duplicateContact", tenantA, "Duplicate contact", "Duplicate exact"],
+      ["crossContactA", tenantA, "Cross A", "Cross tenant"],
+      ["crossContactB", tenantB, "Cross B", "Cross tenant"],
+      ["ownerAmbContact", tenantA, "Owner ambiguous", "Owner ambiguous"],
+      ["mixedOwnerContact", tenantA, "Mixed owner", "Mixed owner"],
+      ["crossOwnerContact", tenantA, "Cross owner", "Cross owner"],
+      ["orphanContact", tenantA, "Orphan contact", null],
+    ] as const) {
+      await pool.query(
+        `INSERT INTO public.contactos(id, tenant_id, nombre, empresa, email)
+         VALUES ($1, $2, $3, $4, $5)`,
+        [ids[key], tenantId, nombre, empresa, `${ids[key]}@test.local`],
+      );
+    }
+    for (const [contactKey, companyKey] of [
+      ["uniqueContact", "uniqueCompany"],
+      ["ambiguousContact", "ambiguousCompany1"],
+      ["ambiguousContact", "ambiguousCompany2"],
+      ["crossContactA", "crossCompany"],
+      ["crossContactB", "crossCompany"],
+      ["ownerAmbContact", "ownerAmbCompany"],
+      ["mixedOwnerContact", "mixedOwnerCompany"],
+      ["crossOwnerContact", "crossOwnerCompany"],
+    ] as const) {
+      await pool.query(
+        "INSERT INTO public.contact_companies(contact_id, company_id) VALUES ($1, $2)",
+        [ids[contactKey], ids[companyKey]],
+      );
+    }
+    await pool.query(
+      "INSERT INTO public.pipelines(id, nombre) VALUES ($1, 'T007')",
+      [ids.pipeline],
+    );
+    await pool.query(
+      "INSERT INTO public.pipeline_stages(id, pipeline_id, nombre) VALUES ($1, $2, 'Nuevo')",
+      [ids.stage, ids.pipeline],
+    );
+    for (const [contactKey, ownerId] of [
+      ["uniqueContact", ownerA],
+      ["nameContact", ownerA],
+      ["ownerAmbContact", ownerA],
+      ["ownerAmbContact", ownerA2],
+      ["mixedOwnerContact", ownerA],
+      ["mixedOwnerContact", null],
+      ["crossOwnerContact", ownerB],
+    ] as const) {
+      await pool.query(
+        `INSERT INTO public.oportunidades(id, nombre, pipeline_id, stage_id, contacto_id, propietario_id)
+         VALUES ($1, $2, $3, $4, $5, $6)`,
+        [
+          randomUUID(),
+          `Opp ${contactKey} ${ownerId}`,
+          ids.pipeline,
+          ids.stage,
+          ids[contactKey],
+          ownerId,
+        ],
+      );
+    }
+
+    const migrated = await runMigration("", {
+      COMMERCIAL_BACKFILL_BATCH_SIZE: "2",
+    });
+    expect(migrated.code, migrated.stderr).toBe(0);
+
+    const contacts = Object.fromEntries(
+      (
+        await pool.query(
+          "SELECT id, empresa_id, propietario_id, empresa FROM public.contactos WHERE id = ANY($1::uuid[])",
+          [
+            [
+              ids.uniqueContact,
+              ids.nameContact,
+              ids.ambiguousContact,
+              ids.duplicateContact,
+              ids.crossContactA,
+              ids.crossContactB,
+              ids.ownerAmbContact,
+              ids.mixedOwnerContact,
+              ids.crossOwnerContact,
+              ids.orphanContact,
+            ],
+          ],
+        )
+      ).rows.map((row) => [row.id, row]),
+    );
+    expect(contacts[ids.uniqueContact]).toMatchObject({
+      empresa_id: ids.uniqueCompany,
+      propietario_id: ownerA,
+      empresa: "Legacy text",
+    });
+    expect(contacts[ids.nameContact]).toMatchObject({
+      empresa_id: ids.nameCompany,
+      propietario_id: ownerA,
+      empresa: "Exact unique",
+    });
+    for (const id of [
+      ids.ambiguousContact,
+      ids.duplicateContact,
+      ids.crossContactA,
+      ids.crossContactB,
+      ids.ownerAmbContact,
+      ids.mixedOwnerContact,
+      ids.crossOwnerContact,
+      ids.orphanContact,
+    ]) {
+      expect(contacts[id].propietario_id).toBeNull();
+    }
+    for (const id of [
+      ids.ambiguousContact,
+      ids.duplicateContact,
+      ids.crossContactA,
+      ids.crossContactB,
+      ids.orphanContact,
+    ]) {
+      expect(contacts[id].empresa_id).toBeNull();
+    }
+
+    const companies = Object.fromEntries(
+      (
+        await pool.query(
+          "SELECT id, tenant_id, propietario_id FROM public.companies WHERE id = ANY($1::uuid[])",
+          [
+            [
+              ids.uniqueCompany,
+              ids.nameCompany,
+              ids.crossCompany,
+              ids.ownerAmbCompany,
+              ids.mixedOwnerCompany,
+              ids.crossOwnerCompany,
+              ids.orphanCompany,
+            ],
+          ],
+        )
+      ).rows.map((row) => [row.id, row]),
+    );
+    expect(companies[ids.uniqueCompany]).toMatchObject({
+      tenant_id: tenantA,
+      propietario_id: ownerA,
+    });
+    expect(companies[ids.nameCompany]).toMatchObject({
+      tenant_id: tenantA,
+      propietario_id: ownerA,
+    });
+    expect(companies[ids.crossCompany]).toMatchObject({
+      tenant_id: null,
+      propietario_id: null,
+    });
+    expect(companies[ids.ownerAmbCompany].propietario_id).toBeNull();
+    expect(companies[ids.mixedOwnerCompany]).toMatchObject({
+      tenant_id: tenantA,
+      propietario_id: null,
+    });
+    expect(companies[ids.crossOwnerCompany].propietario_id).toBeNull();
+    expect(companies[ids.orphanCompany]).toMatchObject({
+      tenant_id: null,
+      propietario_id: null,
+    });
+    expect(
+      (
+        await pool.query(
+          "SELECT 1 FROM public.contact_companies WHERE contact_id = $1 AND company_id = $2",
+          [ids.nameContact, ids.nameCompany],
+        )
+      ).rowCount,
+    ).toBe(1);
+
+    const conflictRows = (
+      await pool.query(
+        `SELECT entity_type, entity_id, conflict_type, tenant_id, status
+         FROM public.commercial_backfill_conflicts ORDER BY id`,
+      )
+    ).rows;
+    expect(conflictRows).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          entity_type: "contacto",
+          entity_id: ids.ambiguousContact,
+          conflict_type: "company_ambiguous",
+          tenant_id: tenantA,
+          status: "pending",
+        }),
+        expect.objectContaining({
+          entity_type: "contacto",
+          entity_id: ids.duplicateContact,
+          conflict_type: "company_name_ambiguous",
+          tenant_id: tenantA,
+        }),
+        expect.objectContaining({
+          entity_type: "contacto",
+          entity_id: ids.ownerAmbContact,
+          conflict_type: "owner_ambiguous",
+        }),
+        expect.objectContaining({
+          entity_type: "contacto",
+          entity_id: ids.mixedOwnerContact,
+          conflict_type: "owner_ambiguous",
+        }),
+        expect.objectContaining({
+          entity_type: "company",
+          entity_id: ids.mixedOwnerCompany,
+          conflict_type: "owner_ambiguous",
+        }),
+        expect.objectContaining({
+          entity_type: "contacto",
+          entity_id: ids.crossOwnerContact,
+          conflict_type: "owner_cross_tenant",
+        }),
+        expect.objectContaining({
+          entity_type: "company",
+          entity_id: ids.crossCompany,
+          conflict_type: "tenant_ambiguous",
+          tenant_id: tenantA,
+        }),
+        expect.objectContaining({
+          entity_type: "company",
+          entity_id: ids.crossCompany,
+          conflict_type: "tenant_ambiguous",
+          tenant_id: tenantB,
+        }),
+      ]),
+    );
+    expect(
+      conflictRows.filter((row) => row.entity_id === ids.orphanCompany),
+    ).toEqual([]);
+
+    await pool.query(
+      "DELETE FROM public.schema_migrations WHERE version = '003'",
+    );
+    expect((await runMigration()).code).toBe(0);
+    const conflictsAfter = (
+      await pool.query(
+        `SELECT entity_type, entity_id, conflict_type, tenant_id, status
+         FROM public.commercial_backfill_conflicts ORDER BY id`,
+      )
+    ).rows;
+    expect(conflictsAfter).toEqual(conflictRows);
+  }, 120_000);
+
+  it("backfill 003 confirma lotes y reanuda tras un fallo", async () => {
+    expect((await runMigration()).code).toBe(0);
+    await allowLegacyCommercialRows();
+    const tenantId = randomUUID();
+    const ownerId = randomUUID();
+    const firstContact = "00000000-0000-4000-8000-000000000001";
+    const secondContact = "00000000-0000-4000-8000-000000000002";
+    const firstCompany = randomUUID();
+    const secondCompany = randomUUID();
+    await pool.query(
+      "INSERT INTO public.tenants(id, nombre, subdominio) VALUES ($1, 'T007 resume', $2)",
+      [tenantId, `t007-resume-${tenantId.slice(0, 8)}`],
+    );
+    await pool.query(
+      `INSERT INTO public.users(id, email, password_hash, name, role, tenant_id)
+       VALUES ($1, $2, 'unused', 'Owner', 'ventas', $3)`,
+      [ownerId, `resume-${ownerId}@test.local`, tenantId],
+    );
+    for (const [contactId, companyId] of [
+      [firstContact, firstCompany],
+      [secondContact, secondCompany],
+    ] as const) {
+      await pool.query(
+        "INSERT INTO public.companies(id, nombre) VALUES ($1, $2)",
+        [companyId, `Company ${contactId}`],
+      );
+      await pool.query(
+        "INSERT INTO public.contactos(id, tenant_id, nombre, email) VALUES ($1, $2, $3, $4)",
+        [
+          contactId,
+          tenantId,
+          `Contact ${contactId}`,
+          `${contactId}@test.local`,
+        ],
+      );
+      await pool.query(
+        "INSERT INTO public.contact_companies(contact_id, company_id) VALUES ($1, $2)",
+        [contactId, companyId],
+      );
+    }
+    await pool.query(`
+      CREATE FUNCTION public.fail_t007_backfill() RETURNS trigger
+      LANGUAGE plpgsql AS $$
+      BEGIN
+        IF NEW.id = '${secondContact}'::uuid
+          AND NEW.empresa_id IS DISTINCT FROM OLD.empresa_id THEN
+          RAISE EXCEPTION 'forced T007 batch failure';
+        END IF;
+        RETURN NEW;
+      END;
+      $$;
+      CREATE TRIGGER fail_t007_backfill
+      BEFORE UPDATE ON public.contactos
+      FOR EACH ROW EXECUTE FUNCTION public.fail_t007_backfill()
+    `);
+
+    const failed = await runMigration("", {
+      COMMERCIAL_BACKFILL_BATCH_SIZE: "1",
+    });
+    expect(failed.code).not.toBe(0);
+    expect(failed.stderr).toMatch(/forced T007 batch failure/);
+    const partial = await pool.query(
+      `SELECT
+         (SELECT empresa_id FROM public.contactos WHERE id = $1) AS first_company,
+         (SELECT empresa_id FROM public.contactos WHERE id = $2) AS second_company,
+         (SELECT count(*)::int FROM public.schema_migrations WHERE version = '003') AS registered`,
+      [firstContact, secondContact],
+    );
+    expect(partial.rows[0]).toEqual({
+      first_company: firstCompany,
+      second_company: null,
+      registered: 0,
+    });
+
+    await pool.query("DROP TRIGGER fail_t007_backfill ON public.contactos");
+    await pool.query("DROP FUNCTION public.fail_t007_backfill()");
+    const resumed = await runMigration("", {
+      COMMERCIAL_BACKFILL_BATCH_SIZE: "1",
+    });
+    expect(resumed.code, resumed.stderr).toBe(0);
+    const completed = await pool.query(
+      `SELECT
+         (SELECT empresa_id FROM public.contactos WHERE id = $1) AS first_company,
+         (SELECT empresa_id FROM public.contactos WHERE id = $2) AS second_company,
+         (SELECT count(*)::int FROM public.schema_migrations WHERE version = '003') AS registered`,
+      [firstContact, secondContact],
+    );
+    expect(completed.rows[0]).toEqual({
+      first_company: firstCompany,
+      second_company: secondCompany,
+      registered: 1,
+    });
+    expect((await runMigration()).code).toBe(0);
   }, 120_000);
 });

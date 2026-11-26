@@ -2,21 +2,12 @@
 
 ## In Progress
 
-_Vacío._
-
-## Ready
-
-### T007 — Campos y propietario backend
-
-- **Owner:** Donatello
-- **Aceptación:** campos de SPEC, owner relacional y backfill con ambiguos revisables; constraints validados.
-- **Dependencias:** T004, T005. **Estimación:** L.
-
 ### T008 — Formularios y listas comerciales
-
 - **Owner:** Leonardo + Michelangelo
 - **Aceptación:** obligatorios UI/API, owner default/visible, empresa relacional y asignación limitada.
 - **Dependencias:** T007. **Estimación:** M.
+
+## Ready
 
 ### T009 — Empresa, oportunidad y cotización
 
@@ -59,6 +50,12 @@ _Vacío._
 _Vacío._
 
 ## Done
+
+### T007 — Campos y propietario backend
+- **Owner:** Donatello
+- **Aceptación:** campos de SPEC, owner relacional y backfill con ambiguos revisables; constraints validados.
+- **Dependencias:** T004, T005. **Estimación:** L.
+- **Evidencia:** `tasks/evidence/T007.md`; 173/173 pruebas, 9/9 HTTP, build y Prettier verdes. Base principal pendiente de migrar antes de T008.
 
 ### T006 — Usuarios y árbol en Settings
 

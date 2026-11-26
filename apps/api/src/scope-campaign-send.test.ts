@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { pool } from "./test/setup.js";
+import { withLegacyCommercialRows } from "./test/commercialFixtures.js";
 import { redis } from "./services/redis.js";
 import { registerOperationalResource } from "./services/operationalScope.js";
 import { sendCampaignEmail } from "./services/campaigns.js";
@@ -69,10 +70,12 @@ beforeEach(async () => {
   ] as const) {
     const id = randomUUID();
     contacts[label] = id;
-    await pool.query(
-      "INSERT INTO contactos(id, tenant_id, nombre, email) VALUES ($1, $2, $3, $4)",
-      [id, tenant, label, `${tag}-${label}@test.local`],
-    );
+    await withLegacyCommercialRows(pool, async (client) => {
+      await client.query(
+        "INSERT INTO contactos(id, tenant_id, nombre, email) VALUES ($1, $2, $3, $4)",
+        [id, tenant, label, `${tag}-${label}@test.local`],
+      );
+    });
     if (label !== "none") {
       await pool.query(
         "INSERT INTO email_subscriptions(id, tenant_id, contacto_id, token, estado) VALUES ($1, $2, $3, $4, $5)",

@@ -12,6 +12,7 @@ import {
   vi,
 } from "vitest";
 import { pool } from "./test/setup.js";
+import { withLegacyCommercialRows } from "./test/commercialFixtures.js";
 import { registerAuthRoutes } from "./routes/index.js";
 import { generateToken } from "./services/auth.js";
 
@@ -273,19 +274,23 @@ async function importContacts(actor: Actor, csv: string) {
 
 async function createContact(tenantId: string, label: string): Promise<string> {
   const id = randomUUID();
-  await pool.query(
-    "INSERT INTO contactos(id, tenant_id, nombre, email) VALUES ($1, $2, $3, $4)",
-    [id, tenantId, `${tag}-${label}`, `${tag}-${label}@test.local`],
-  );
+  await withLegacyCommercialRows(pool, async (client) => {
+    await client.query(
+      "INSERT INTO contactos(id, tenant_id, nombre, email) VALUES ($1, $2, $3, $4)",
+      [id, tenantId, `${tag}-${label}`, `${tag}-${label}@test.local`],
+    );
+  });
   return id;
 }
 
 async function createCompany(label: string): Promise<string> {
   const id = randomUUID();
-  await pool.query("INSERT INTO companies(id, nombre) VALUES ($1, $2)", [
-    id,
-    `${tag}-${label}`,
-  ]);
+  await withLegacyCommercialRows(pool, async (client) => {
+    await client.query("INSERT INTO companies(id, nombre) VALUES ($1, $2)", [
+      id,
+      `${tag}-${label}`,
+    ]);
+  });
   return id;
 }
 
@@ -1188,7 +1193,7 @@ describe("T005B1 archivos", () => {
 });
 
 describe("T005B1 importación de contactos", () => {
-  it("es Admin-only y nunca deduplica/actualiza un email de otro tenant", async () => {
+  it("aplica obligatorios por fila y nunca deduplica/actualiza un email de otro tenant", async () => {
     process.env.AUTH_SCOPE_V2 = "true";
     const { admin, manager, otherTenantId } = await createFixture();
     const crossContactId = await createContact(otherTenantId, "shared");
@@ -1198,11 +1203,22 @@ describe("T005B1 importación de contactos", () => {
       manager,
       `nombre,email\n${tag}-denied,${tag}-denied@test.local`,
     );
-    expect(denied.statusCode, denied.body).toBe(403);
+    expect(denied.statusCode, denied.body).toBe(200);
+    expect(denied.json()).toMatchObject({ created: 0, totalErrors: 1 });
+    const company = await app.inject({
+      method: "POST",
+      url: "/api/companies",
+      headers: { cookie: cookie(admin) },
+      payload: { nombre: `${tag}-import-company` },
+    });
+    expect(company.statusCode, company.body).toBe(201);
 
     const response = await importContacts(
       admin,
-      `nombre,email\n${tag}-must-not-cross,${sharedEmail}`,
+      [
+        "nombre,cargo,empresaId,email,telefono",
+        `${tag}-must-not-cross,CTO,${company.json().id},${sharedEmail},+525512345678`,
+      ].join("\n"),
     );
     expect(response.statusCode, response.body).toBe(200);
     const created = response.json().created as number;
@@ -1455,9 +1471,19 @@ describe("T005B1 comentarios y actividades", () => {
     expect(note.json().entityType).toBe("nota");
     expect(note.json().entityId).toBe(manager.id);
 
+    const importCompany = await app.inject({
+      method: "POST",
+      url: "/api/companies",
+      headers: { cookie: cookie(manager) },
+      payload: { nombre: `${tag}-off-import-company` },
+    });
+    expect(importCompany.statusCode, importCompany.body).toBe(201);
     const imported = await importContacts(
       manager,
-      `nombre,email\n${tag}-off-import,${tag}-off-import@test.local`,
+      [
+        "nombre,cargo,empresaId,email,telefono",
+        `${tag}-off-import,CTO,${importCompany.json().id},${tag}-off-import@test.local,+525512345678`,
+      ].join("\n"),
     );
     expect(imported.statusCode, imported.body).toBe(200);
     expect(imported.json().created).toBe(1);

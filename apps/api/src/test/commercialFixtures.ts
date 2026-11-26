@@ -1,0 +1,26 @@
+import type { Pool, PoolClient } from "pg";
+import { COMMERCIAL_REQUIRED_CONSTRAINTS_SQL } from "../migrations/commercialBackfill.js";
+
+export async function withLegacyCommercialRows(
+  pool: Pool,
+  work: (client: PoolClient) => Promise<void>,
+): Promise<void> {
+  const client = await pool.connect();
+  try {
+    await client.query("BEGIN");
+    await client.query(
+      "ALTER TABLE public.contactos DROP CONSTRAINT contactos_commercial_required_check",
+    );
+    await client.query(
+      "ALTER TABLE public.companies DROP CONSTRAINT companies_commercial_required_check",
+    );
+    await work(client);
+    await client.query(COMMERCIAL_REQUIRED_CONSTRAINTS_SQL);
+    await client.query("COMMIT");
+  } catch (error) {
+    await client.query("ROLLBACK");
+    throw error;
+  } finally {
+    client.release();
+  }
+}

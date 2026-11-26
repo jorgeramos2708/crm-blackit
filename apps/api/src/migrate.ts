@@ -1,5 +1,9 @@
 import { createHash } from "node:crypto";
 import pg, { type PoolClient } from "pg";
+import {
+  backfillCommercialBatch,
+  COMMERCIAL_REQUIRED_CONSTRAINTS_SQL,
+} from "./migrations/commercialBackfill.js";
 
 const pool = new pg.Pool({
   connectionString:
@@ -2830,6 +2834,108 @@ END;
 $$;
 `;
 
+const COMMERCIAL_FIELDS_OWNERSHIP = `
+ALTER TABLE public.contactos ADD COLUMN IF NOT EXISTS empresa_id uuid;
+ALTER TABLE public.contactos ADD COLUMN IF NOT EXISTS propietario_id uuid;
+ALTER TABLE public.companies ADD COLUMN IF NOT EXISTS tenant_id uuid;
+ALTER TABLE public.companies ADD COLUMN IF NOT EXISTS propietario_id uuid;
+ALTER TABLE public.contactos ADD COLUMN IF NOT EXISTS rol character varying(100);
+ALTER TABLE public.contactos ADD COLUMN IF NOT EXISTS ubicacion character varying(150);
+ALTER TABLE public.contactos ADD COLUMN IF NOT EXISTS tipo character varying(30);
+ALTER TABLE public.companies ADD COLUMN IF NOT EXISTS razon_social character varying(200);
+ALTER TABLE public.companies ADD COLUMN IF NOT EXISTS direccion text;
+ALTER TABLE public.companies ADD COLUMN IF NOT EXISTS ciudad character varying(100);
+ALTER TABLE public.companies ADD COLUMN IF NOT EXISTS estado character varying(100);
+ALTER TABLE public.companies ADD COLUMN IF NOT EXISTS vertical character varying(100);
+ALTER TABLE public.companies ADD COLUMN IF NOT EXISTS giro character varying(100);
+ALTER TABLE public.companies ADD COLUMN IF NOT EXISTS origen character varying(100);
+ALTER TABLE public.companies ADD COLUMN IF NOT EXISTS condiciones_compra text;
+
+CREATE TABLE IF NOT EXISTS public.commercial_backfill_conflicts (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  migration_version text NOT NULL,
+  entity_type text NOT NULL,
+  entity_id uuid NOT NULL,
+  conflict_type text NOT NULL,
+  tenant_id uuid REFERENCES public.tenants(id) ON DELETE CASCADE,
+  details jsonb NOT NULL DEFAULT '{}'::jsonb,
+  status text NOT NULL DEFAULT 'pending',
+  detected_at timestamp with time zone NOT NULL DEFAULT now(),
+  resolved_at timestamp with time zone,
+  resolved_by uuid REFERENCES public.users(id) ON DELETE SET NULL,
+  resolution jsonb
+);
+CREATE UNIQUE INDEX IF NOT EXISTS commercial_backfill_conflicts_unique_idx
+  ON public.commercial_backfill_conflicts(
+    migration_version, entity_type, entity_id, conflict_type, tenant_id
+  ) NULLS NOT DISTINCT;
+CREATE INDEX IF NOT EXISTS commercial_backfill_conflicts_review_idx
+  ON public.commercial_backfill_conflicts(tenant_id, status, detected_at);
+
+CREATE INDEX IF NOT EXISTS contactos_empresa_id_idx
+  ON public.contactos USING btree (empresa_id);
+CREATE INDEX IF NOT EXISTS contactos_propietario_id_idx
+  ON public.contactos USING btree (propietario_id);
+CREATE INDEX IF NOT EXISTS companies_tenant_id_idx
+  ON public.companies USING btree (tenant_id);
+CREATE INDEX IF NOT EXISTS companies_propietario_id_idx
+  ON public.companies USING btree (propietario_id);
+
+DO $$
+BEGIN
+  IF NOT EXISTS (
+    SELECT 1 FROM pg_constraint WHERE conname = 'contactos_empresa_id_fkey'
+  ) THEN
+    ALTER TABLE public.contactos
+      ADD CONSTRAINT contactos_empresa_id_fkey
+      FOREIGN KEY (empresa_id) REFERENCES public.companies(id) ON DELETE SET NULL
+      NOT VALID;
+  END IF;
+  IF NOT EXISTS (
+    SELECT 1 FROM pg_constraint WHERE conname = 'contactos_propietario_id_fkey'
+  ) THEN
+    ALTER TABLE public.contactos
+      ADD CONSTRAINT contactos_propietario_id_fkey
+      FOREIGN KEY (propietario_id) REFERENCES public.users(id) ON DELETE SET NULL
+      NOT VALID;
+  END IF;
+  IF NOT EXISTS (
+    SELECT 1 FROM pg_constraint WHERE conname = 'companies_tenant_id_fkey'
+  ) THEN
+    ALTER TABLE public.companies
+      ADD CONSTRAINT companies_tenant_id_fkey
+      FOREIGN KEY (tenant_id) REFERENCES public.tenants(id) ON DELETE CASCADE
+      NOT VALID;
+  END IF;
+  IF NOT EXISTS (
+    SELECT 1 FROM pg_constraint WHERE conname = 'companies_propietario_id_fkey'
+  ) THEN
+    ALTER TABLE public.companies
+      ADD CONSTRAINT companies_propietario_id_fkey
+      FOREIGN KEY (propietario_id) REFERENCES public.users(id) ON DELETE SET NULL
+      NOT VALID;
+  END IF;
+  IF NOT EXISTS (
+    SELECT 1 FROM pg_constraint WHERE conname = 'contactos_tipo_comercial_check'
+  ) THEN
+    ALTER TABLE public.contactos
+      ADD CONSTRAINT contactos_tipo_comercial_check
+      CHECK (
+        tipo IS NULL OR tipo IN (
+          'aliado', 'tecnico', 'tomador_decision',
+          'dueno', 'ceo', 'administracion'
+        )
+      ) NOT VALID;
+  END IF;
+END;
+$$;
+
+`;
+
+async function contractCommercialOwnership(client: PoolClient): Promise<void> {
+  await client.query(COMMERCIAL_REQUIRED_CONSTRAINTS_SQL);
+}
+
 async function promoteExplicitSuperadmin(client: PoolClient): Promise<void> {
   const counts = await client.query(
     `SELECT
@@ -2868,6 +2974,9 @@ interface Migration {
   sql: string;
   tolerateDuplicates?: boolean;
   apply?: (client: PoolClient) => Promise<void>;
+  batchApply?: (client: PoolClient, batchSize: number) => Promise<number>;
+  afterBatches?: (client: PoolClient) => Promise<void>;
+  checksumSource?: string;
 }
 
 const MIGRATIONS: Migration[] = [
@@ -2883,13 +2992,27 @@ const MIGRATIONS: Migration[] = [
     sql: ROLES_HIERARCHY,
     apply: promoteExplicitSuperadmin,
   },
+  {
+    version: "003",
+    name: "commercial_fields_ownership",
+    sql: COMMERCIAL_FIELDS_OWNERSHIP,
+    batchApply: backfillCommercialBatch,
+    afterBatches: contractCommercialOwnership,
+    checksumSource: COMMERCIAL_REQUIRED_CONSTRAINTS_SQL,
+  },
 ];
 const MIGRATION_LOCK_KEY = 1937077377;
 
 function checksum(migration: Migration): string {
-  const source = migration.apply
-    ? `${migration.sql}\n${migration.apply.toString()}`
-    : migration.sql;
+  const source = [
+    migration.sql,
+    migration.apply?.toString(),
+    migration.batchApply?.toString(),
+    migration.afterBatches?.toString(),
+    migration.checksumSource,
+  ]
+    .filter(Boolean)
+    .join("\n");
   return createHash("sha256").update(source).digest("hex");
 }
 
@@ -2955,6 +3078,37 @@ async function migrate() {
         await client.query("RELEASE SAVEPOINT migration_statement");
       }
       if (migration.apply) await migration.apply(client);
+      let batches = 0;
+      if (migration.batchApply) {
+        // La expansión se confirma antes de los lotes. Cada lote es atómico y
+        // el historial sólo se registra al terminar; así un reintento reanuda
+        // desde las filas/conflictos confirmados, con el mismo advisory lock.
+        await client.query("COMMIT");
+        transactionOpen = false;
+        const configuredBatchSize = Number(
+          process.env.COMMERCIAL_BACKFILL_BATCH_SIZE || "500",
+        );
+        const batchSize =
+          Number.isInteger(configuredBatchSize) && configuredBatchSize > 0
+            ? Math.min(configuredBatchSize, 5000)
+            : 500;
+        while (true) {
+          if (batches >= 100_000) {
+            throw new Error(`Backfill ${label} excedió el máximo de lotes`);
+          }
+          await client.query("BEGIN");
+          transactionOpen = true;
+          const processed = await migration.batchApply(client, batchSize);
+          await client.query("COMMIT");
+          transactionOpen = false;
+          if (processed === 0) break;
+          batches++;
+          console.log(`Migrate OK: ${label}; lote ${batches} (${processed})`);
+        }
+        await client.query("BEGIN");
+        transactionOpen = true;
+      }
+      if (migration.afterBatches) await migration.afterBatches(client);
       await client.query(
         `INSERT INTO public.schema_migrations (version, name, checksum)
          VALUES ($1, $2, $3)`,
@@ -2963,7 +3117,7 @@ async function migrate() {
       await client.query("COMMIT");
       transactionOpen = false;
       console.log(
-        `Migrate OK: ${label} registrada; ${applied} aplicadas, ${skipped} ya existían`,
+        `Migrate OK: ${label} registrada; ${applied} aplicadas, ${skipped} ya existían, ${batches} lotes`,
       );
     }
   } catch (err) {
