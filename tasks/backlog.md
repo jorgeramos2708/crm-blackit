@@ -2,10 +2,7 @@
 
 ## In Progress
 
-### T008 — Formularios y listas comerciales
-- **Owner:** Leonardo + Michelangelo
-- **Aceptación:** obligatorios UI/API, owner default/visible, empresa relacional y asignación limitada.
-- **Dependencias:** T007. **Estimación:** M.
+_Vacío._
 
 ## Ready
 
@@ -50,6 +47,12 @@
 _Vacío._
 
 ## Done
+
+### T008 — Formularios y listas comerciales
+- **Owner:** Leonardo + Michelangelo
+- **Aceptación:** obligatorios UI/API, owner default/visible, empresa relacional y asignación limitada.
+- **Dependencias:** T007. **Estimación:** M.
+- **Evidencia:** `tasks/evidence/T008.md`; web 137/137 ejecutadas (3 skips previos), API 164/164 unitarias ejecutadas, build y Prettier verdes. HTTP vivo 8/9 por drift imagen/base previo registrado en D-08; sin despliegue ni activación V2.
 
 ### T007 — Campos y propietario backend
 - **Owner:** Donatello

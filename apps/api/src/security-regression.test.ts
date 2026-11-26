@@ -143,10 +143,23 @@ describe("security-regression", () => {
       undefined,
       AC!,
     );
+    const company = await api(
+      "POST",
+      "/api/companies",
+      { nombre: `CR-C-12-Company-${TAG}` },
+      AC!,
+    );
+    expect(company.status).toBe(201);
     const ok = await api(
       "POST",
       "/api/contactos",
-      { nombre: `OK-${TAG}`, email: `ok-${TAG}@test.com` },
+      {
+        nombre: `OK-${TAG}`,
+        cargo: "Director",
+        empresaId: company.data.id,
+        email: `ok-${TAG}@test.com`,
+        telefono: "5555555555",
+      },
       u.cookie!,
     );
     expect([200, 201]).toContain(ok.status);

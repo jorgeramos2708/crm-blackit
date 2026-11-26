@@ -121,13 +121,15 @@ describe("Blindado Web — contratos congelados (contracts.golden.json)", () => 
       "10%",
       "10%",
     ]);
+    // T008: séptima columna deliberada para hacer visible el propietario.
     expect(webGolden.colsExact.Contactos).toEqual([
-      "18%",
-      "18%",
-      "13%",
-      "18%",
+      "16%",
+      "16%",
+      "12%",
       "15%",
-      "18%",
+      "12%",
+      "15%",
+      "14%",
     ]);
     expect(webGolden.colsExact.Productos).toEqual([
       "35%",

@@ -5,7 +5,12 @@
         <Btn href="/api/companies/export" variant="icon" title="Exportar CSV">
           <Icon name="download" class="h-4 w-4" />
         </Btn>
-        <Btn @click="openModal(null)" variant="primary" title="Nueva Empresa">
+        <Btn
+          v-if="canEdit"
+          variant="primary"
+          title="Nueva Empresa"
+          @click="openModal(null)"
+        >
           + Nueva Empresa
         </Btn>
       </div>
@@ -42,6 +47,9 @@
             <div class="text-sm text-zinc-500">
               {{ e.dominio || "Sin dominio" }}
             </div>
+            <div class="mt-1 text-xs text-zinc-500 dark:text-zinc-400">
+              Propietario: {{ ownerLabel(e) }}
+            </div>
           </li>
           <li v-if="cargando && !empresas.length" class="px-6 py-4">
             <Skeleton :filas="4" />
@@ -50,7 +58,9 @@
             <EmptyState icon="empresas">
               No hay empresas.
               <template #action>
-                <Btn @click="openModal(null)" variant="primary">+ Nueva Empresa</Btn>
+                <Btn v-if="canEdit" variant="primary" @click="openModal(null)"
+                  >+ Nueva Empresa</Btn
+                >
               </template>
             </EmptyState>
           </li>
@@ -69,9 +79,13 @@
               <p class="text-sm text-zinc-500">
                 {{ selected.dominio || "Sin dominio" }}
               </p>
+              <p class="mt-1 text-xs text-zinc-500">
+                Propietario: {{ ownerLabel(selected) }}
+              </p>
             </div>
             <div class="flex gap-1">
               <Btn
+                v-if="canEdit"
                 variant="ghost"
                 title="Editar"
                 aria-label="Editar"
@@ -80,6 +94,7 @@
                 <Icon name="editar" class="h-4 w-4" />
               </Btn>
               <Btn
+                v-if="canDelete"
                 variant="ghost"
                 class="text-red-600 hover:bg-red-50 dark:hover:bg-red-900/20"
                 title="Eliminar"
@@ -106,7 +121,11 @@
                   c.email ? `· ${c.email}` : ""
                 }}</span></span
               >
-              <Btn variant="link-danger" class="text-xs" @click="desvincular(c)"
+              <Btn
+                v-if="canEdit"
+                variant="link-danger"
+                class="text-xs"
+                @click="desvincular(c)"
                 >Quitar</Btn
               >
             </li>
@@ -118,7 +137,7 @@
             </li>
           </ul>
 
-          <div class="flex gap-2">
+          <div v-if="canEdit" class="flex gap-2">
             <Select v-model="linkId" class="flex-1">
               <option value="">Seleccionar contacto...</option>
               <option v-for="c in contactos" :key="c.id" :value="c.id">
@@ -151,6 +170,7 @@
                   >Descargar</Btn
                 >
                 <Btn
+                  v-if="canEdit"
                   variant="ghost"
                   class="text-red-600 hover:bg-red-50 dark:hover:bg-red-900/20"
                   title="Eliminar"
@@ -166,6 +186,8 @@
             </li>
           </ul>
           <label
+            v-if="canEdit"
+            title="Subir archivo"
             class="inline-block px-4 py-2 rounded-lg border border-zinc-300 dark:border-zinc-600 text-sm hover:bg-zinc-50 dark:hover:bg-zinc-700 cursor-pointer"
           >
             Subir archivo
@@ -211,18 +233,100 @@
           {{ editing ? "Editar Empresa" : "Nueva Empresa" }}
         </h2>
       </template>
-      <form @submit.prevent="guardar" class="space-y-4">
+      <form
+        data-testid="empresa-form"
+        class="space-y-4"
+        @submit.prevent="guardar"
+      >
         <Field label="Nombre" required>
-          <Input v-model="form.nombre" type="text" required class="w-full" />
+          <Input
+            v-model="form.nombre"
+            name="nombre"
+            type="text"
+            required
+            class="w-full"
+          />
         </Field>
         <Field label="Dominio">
           <Input
             v-model="form.dominio"
+            name="dominio"
             type="text"
             placeholder="empresa.com"
             class="w-full"
           />
         </Field>
+        <Field label="Razón social">
+          <Input
+            v-model="form.razonSocial"
+            name="razonSocial"
+            type="text"
+            class="w-full"
+          />
+        </Field>
+        <Field label="Dirección">
+          <Input
+            v-model="form.direccion"
+            name="direccion"
+            type="text"
+            class="w-full"
+          />
+        </Field>
+        <div class="grid grid-cols-1 gap-4 sm:grid-cols-2">
+          <Field label="Ciudad">
+            <Input
+              v-model="form.ciudad"
+              name="ciudad"
+              type="text"
+              class="w-full"
+            />
+          </Field>
+          <Field label="Estado">
+            <Input
+              v-model="form.estado"
+              name="estado"
+              type="text"
+              class="w-full"
+            />
+          </Field>
+        </div>
+        <div class="grid grid-cols-1 gap-4 sm:grid-cols-2">
+          <Field label="Vertical">
+            <Input
+              v-model="form.vertical"
+              name="vertical"
+              type="text"
+              class="w-full"
+            />
+          </Field>
+          <Field label="Giro">
+            <Input v-model="form.giro" name="giro" type="text" class="w-full" />
+          </Field>
+        </div>
+        <Field label="Origen">
+          <Input
+            v-model="form.origen"
+            name="origen"
+            type="text"
+            class="w-full"
+          />
+        </Field>
+        <Field label="Condiciones de compra">
+          <Input
+            v-model="form.condicionesCompra"
+            name="condicionesCompra"
+            multiline
+            :rows="3"
+            class="w-full"
+          />
+        </Field>
+        <CommercialOwnerField
+          v-model="form.propietarioId"
+          :users="usuarios"
+          :actor="actor"
+          :can-assign="canAssign"
+          :current-name="ownerLabel(editing)"
+        />
         <CustomFields entidad="empresa" v-model="form.custom" />
         <div class="flex gap-2 pt-2">
           <Btn
@@ -246,7 +350,7 @@
 </template>
 
 <script setup>
-import { ref, onMounted } from "vue";
+import { ref, computed, onMounted } from "vue";
 import axios from "axios";
 import { toast } from "../utils/toast";
 import { confirmar } from "../utils/confirm";
@@ -259,8 +363,22 @@ import Select from "../components/Select.vue";
 import Btn from "../components/Btn.vue";
 import Icon from "../components/Icon.vue";
 import Field from "../components/Field.vue";
+import CommercialOwnerField from "../components/CommercialOwnerField.vue";
+import { useAuthStore } from "../stores/auth";
+import {
+  canAssignCommercialOwner,
+  canDeleteCommercialRecords,
+  canEditCommercialRecords,
+  commercialOwnerLabel,
+} from "../utils/commercialOwnership";
 
+const authStore = useAuthStore();
+const actor = computed(() => authStore.user || {});
+const canEdit = computed(() => canEditCommercialRecords(actor.value));
+const canAssign = computed(() => canAssignCommercialOwner(actor.value));
+const canDelete = computed(() => canDeleteCommercialRecords(actor.value));
 const empresas = ref([]);
+const usuarios = ref([]);
 const cargando = ref(true);
 const contactos = ref([]);
 const selected = ref(null);
@@ -268,8 +386,28 @@ const q = ref("");
 const showModal = ref(false);
 const editing = ref(null);
 const saving = ref(false);
-const form = ref({ nombre: "", dominio: "" });
+
+function makeForm(empresa = null) {
+  return {
+    nombre: empresa?.nombre ?? "",
+    dominio: empresa?.dominio ?? "",
+    razonSocial: empresa?.razonSocial ?? "",
+    direccion: empresa?.direccion ?? "",
+    ciudad: empresa?.ciudad ?? "",
+    estado: empresa?.estado ?? "",
+    vertical: empresa?.vertical ?? "",
+    giro: empresa?.giro ?? "",
+    origen: empresa?.origen ?? "",
+    condicionesCompra: empresa?.condicionesCompra ?? "",
+    propietarioId: empresa?.propietarioId || actor.value.id || "",
+    custom: { ...(empresa?.custom || {}) },
+  };
+}
+
+const form = ref(makeForm());
 const linkId = ref("");
+const ownerLabel = (empresa) =>
+  commercialOwnerLabel(empresa, usuarios.value, actor.value);
 
 const fetchEmpresas = async () => {
   cargando.value = true;
@@ -297,6 +435,21 @@ const fetchContactos = async () => {
     toast.error("Error al cargar contactos");
   }
 };
+const fetchUsuarios = async () => {
+  if (!canAssign.value) {
+    usuarios.value = [];
+    return;
+  }
+  try {
+    const { data } = await axios.get("/api/users");
+    usuarios.value = Array.isArray(data) ? data : data.data || [];
+  } catch (error) {
+    console.error("Error fetching users:", error);
+    usuarios.value = [];
+    toast.error("Error al cargar propietarios");
+  }
+};
+
 const adjuntos = ref([]);
 const timeline = ref([]);
 
@@ -360,27 +513,63 @@ const borrarArchivo = async (a) => {
   }
 };
 
-const openModal = (e) => {
-  editing.value = e;
-  form.value = {
-    nombre: e?.nombre || "",
-    dominio: e?.dominio || "",
-    custom: { ...(e?.custom || {}) },
-  };
+const openModal = (empresa) => {
+  if (!canEdit.value) return;
+  editing.value = empresa;
+  form.value = makeForm(empresa);
   showModal.value = true;
 };
 
 const guardar = async () => {
+  if (!canEdit.value) {
+    toast.error("No tienes permiso para editar empresas");
+    return;
+  }
+  if (!String(form.value.nombre ?? "").trim()) {
+    toast.error("El nombre es obligatorio");
+    return;
+  }
+  if (!String(form.value.propietarioId ?? "").trim()) {
+    toast.error("El propietario es obligatorio");
+    return;
+  }
+
+  const editingRecord = editing.value;
+  const payload = {
+    nombre: form.value.nombre,
+    dominio: form.value.dominio || null,
+    razonSocial: form.value.razonSocial || null,
+    direccion: form.value.direccion || null,
+    ciudad: form.value.ciudad || null,
+    estado: form.value.estado || null,
+    vertical: form.value.vertical || null,
+    giro: form.value.giro || null,
+    origen: form.value.origen || null,
+    condicionesCompra: form.value.condicionesCompra || null,
+    propietarioId: form.value.propietarioId,
+    custom: form.value.custom,
+  };
+  if (editingRecord && payload.propietarioId === editingRecord.propietarioId) {
+    delete payload.propietarioId;
+  }
+  if (!canAssign.value) {
+    if (editingRecord) delete payload.propietarioId;
+    else payload.propietarioId = actor.value.id;
+  }
+
   saving.value = true;
   try {
-    if (editing.value) {
-      await axios.put(`/api/companies/${editing.value.id}`, form.value);
+    if (editingRecord) {
+      await axios.put(`/api/companies/${editingRecord.id}`, payload);
     } else {
-      await axios.post("/api/companies", form.value);
+      await axios.post("/api/companies", payload);
     }
     showModal.value = false;
     await fetchEmpresas();
-    if (selected.value && editing.value) await seleccionar(editing.value);
+    if (selected.value && editingRecord) {
+      selected.value = null;
+      await seleccionar(editingRecord);
+    }
   } catch (e) {
     console.error(e);
     toast.error(e.response?.data?.error || "Error al guardar");
@@ -426,6 +615,6 @@ const desvincular = async (c) => {
 };
 
 onMounted(async () => {
-  await Promise.all([fetchEmpresas(), fetchContactos()]);
+  await Promise.all([fetchEmpresas(), fetchContactos(), fetchUsuarios()]);
 });
 </script>

@@ -52,20 +52,20 @@ describe("Blindado: Negocios.vue", () => {
 describe("Blindado: Contactos.vue", () => {
   const src = read("Contactos.vue");
 
-  it("cols define 6 anchos", () => {
+  it("cols define 7 anchos, incluida la columna Propietario de T008", () => {
     const m = src.match(/:cols="\[([^\]]+)\]"/);
     expect(m).toBeTruthy();
     const arr = m![1].split(",").map((s) => s.trim().replace(/['"]/g, ""));
-    expect(arr).toHaveLength(6);
-    expect(arr.every((c) => /^\d+%$/.test(c))).toBe(true);
+    expect(arr).toEqual(["16%", "16%", "12%", "15%", "12%", "15%", "14%"]);
   });
 
-  it("headers correctos", () => {
+  it("headers correctos, con propietario visible", () => {
     expect(src).toMatch(/<Th>Nombre<\/Th>/);
     expect(src).toMatch(/<Th>Email<\/Th>/);
     expect(src).toMatch(/<Th>Teléfono<\/Th>/);
     expect(src).toMatch(/<Th>Empresa<\/Th>/);
     expect(src).toMatch(/<Th>Cargo<\/Th>/);
+    expect(src).toMatch(/<Th>Propietario<\/Th>/);
   });
 
   it("NO tiene header ACCIONES visible", () => {
@@ -75,14 +75,14 @@ describe("Blindado: Contactos.vue", () => {
   it("la última Th de cabecera está vacía", () => {
     const head = src.match(/<template #head>[\s\S]*?<\/template>/);
     const ths = head![0].match(/<Th[^>]*>/g) || [];
-    expect(ths).toHaveLength(6);
-    expect(ths[5]).toBe("<Th>");
+    expect(ths).toHaveLength(7);
+    expect(ths[6]).toBe("<Th>");
   });
 
-  it("filas de datos tienen 6 celdas", () => {
+  it("filas de datos tienen 7 celdas", () => {
     const row = src.match(/v-for="contacto in contactos"[\s\S]*?<\/tr>/);
     const cells = row![0].match(/<(Td|td)[\s>]/g) || [];
-    expect(cells).toHaveLength(6);
+    expect(cells).toHaveLength(7);
   });
 });
 
