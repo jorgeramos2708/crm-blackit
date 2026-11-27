@@ -20,7 +20,8 @@ function extractSchema(src) {
     const start = t.index;
     const next = src.indexOf("export const", start + 1);
     const block = src.slice(start, next === -1 ? undefined : next);
-    const colRe = /(\w+):\s*(?:uuid|varchar|text|timestamp|boolean|integer|jsonb)/g;
+    const colRe =
+      /(\w+):\s*(?:uuid|varchar|text|timestamp|boolean|integer|jsonb)/g;
     const columns = [];
     let c;
     while ((c = colRe.exec(block))) columns.push(c[1]);
@@ -51,8 +52,14 @@ function extractCols(viewSrc) {
   return cm[1].split(",").map((s) => s.trim().replace(/['"]/g, ""));
 }
 
-const routesSrc = readFileSync(resolve(root, "apps/api/src/routes/index.ts"), "utf8");
-const schemaSrc = readFileSync(resolve(root, "apps/api/src/db/schema.ts"), "utf8");
+const routesSrc = readFileSync(
+  resolve(root, "apps/api/src/routes/index.ts"),
+  "utf8",
+);
+const schemaSrc = readFileSync(
+  resolve(root, "apps/api/src/db/schema.ts"),
+  "utf8",
+);
 const mainSrc = readFileSync(resolve(root, "apps/web/src/main.js"), "utf8");
 const appSrc = readFileSync(resolve(root, "apps/web/src/App.vue"), "utf8");
 
@@ -68,14 +75,23 @@ const webGolden = {
   nav: extractNav(appSrc),
   colsExact: {},
 };
-for (const view of ["Negocios", "Contactos", "Productos"]) {
-  const v = readFileSync(resolve(root, `apps/web/src/views/${view}.vue`), "utf8");
+for (const view of ["Pipeline", "Contactos", "Productos"]) {
+  const v = readFileSync(
+    resolve(root, `apps/web/src/views/${view}.vue`),
+    "utf8",
+  );
   const cols = extractCols(v);
   if (cols) webGolden.colsExact[view] = cols;
 }
 
-writeFileSync(resolve(root, "apps/api/contracts.golden.json"), JSON.stringify(apiGolden, null, 2) + "\n");
-writeFileSync(resolve(root, "apps/web/contracts.golden.json"), JSON.stringify(webGolden, null, 2) + "\n");
+writeFileSync(
+  resolve(root, "apps/api/contracts.golden.json"),
+  JSON.stringify(apiGolden, null, 2) + "\n",
+);
+writeFileSync(
+  resolve(root, "apps/web/contracts.golden.json"),
+  JSON.stringify(webGolden, null, 2) + "\n",
+);
 console.log(
   `API: ${apiGolden.routeCount} routes, ${Object.keys(apiGolden.schema).length} tables | WEB: ${webGolden.vueRoutes.length} routes, ${webGolden.nav.length} nav`,
 );

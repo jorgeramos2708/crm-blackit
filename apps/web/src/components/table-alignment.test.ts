@@ -113,7 +113,7 @@ describe("Td - celdas de datos", () => {
 describe("Blindado: número de columnas por tabla", () => {
   const casos = [
     {
-      archivo: "Negocios",
+      archivo: "Pipeline",
       cols: ["30%", "20%", "15%", "15%", "10%", "10%"],
       headers: ["Negocio", "Etapa", "Importe", "Probabilidad"],
     },

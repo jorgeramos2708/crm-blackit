@@ -702,6 +702,47 @@ describe("T005A oportunidades con AUTH_SCOPE_V2", () => {
     expect(adminTeam.json().data.map((row: any) => row.id)).toEqual([adminOwn]);
   });
 
+  it("filtra por propietarioId sin ampliar el alcance resuelto en servidor", async () => {
+    process.env.AUTH_SCOPE_V2 = "false";
+    const { manager, sales, otherSales, own, descendant } =
+      await createVisibilityFixture();
+
+    const legacy = await app.inject({
+      method: "GET",
+      url: `/api/oportunidades?limit=100&q=${tag}&propietarioId=${manager.id}`,
+      headers: { cookie: cookie(manager) },
+    });
+    expect(legacy.statusCode, legacy.body).toBe(200);
+    expect(legacy.json().total).toBe(1);
+    expect(legacy.json().data.map((row: any) => row.id)).toEqual([own]);
+
+    const legacyOther = await app.inject({
+      method: "GET",
+      url: `/api/oportunidades?limit=100&q=${tag}&propietarioId=${sales.id}`,
+      headers: { cookie: cookie(manager) },
+    });
+    expect(legacyOther.json().data.map((row: any) => row.id)).toEqual([
+      descendant,
+    ]);
+
+    process.env.AUTH_SCOPE_V2 = "true";
+    const scoped = await app.inject({
+      method: "GET",
+      url: `/api/oportunidades?limit=100&q=${tag}&propietarioId=${sales.id}`,
+      headers: { cookie: cookie(manager) },
+    });
+    expect(scoped.statusCode, scoped.body).toBe(200);
+    expect(scoped.json().data.map((row: any) => row.id)).toEqual([descendant]);
+
+    const outside = await app.inject({
+      method: "GET",
+      url: `/api/oportunidades?limit=100&q=${tag}&propietarioId=${otherSales.id}`,
+      headers: { cookie: cookie(manager) },
+    });
+    expect(outside.statusCode, outside.body).toBe(200);
+    expect(outside.json().data).toEqual([]);
+  });
+
   it("AUTH_SCOPE_V2=false conserva list/detail/export/create legados", async () => {
     process.env.AUTH_SCOPE_V2 = "false";
     const { manager, sales, otherSalesOpp, pipeline } =

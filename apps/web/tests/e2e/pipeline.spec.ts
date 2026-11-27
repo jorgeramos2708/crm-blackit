@@ -1,11 +1,53 @@
-import { test, expect } from "@playwright/test";
+import { test, expect, type Page } from "@playwright/test";
 import { loginAsAdmin } from "./helpers";
 
-// Sufijo único por corrida para idempotencia.
 const uid = () =>
   `${Date.now().toString(36)}${Math.floor(Math.random() * 1e4)}`;
+const stageNames = [
+  "Nuevo",
+  "ToDo",
+  "Contactado",
+  "Presentación",
+  "Levantamiento/Preventa",
+  "Cotización",
+  "Evaluación",
+  "Cierre",
+  "Caído",
+];
 
-test.describe("Pipeline", () => {
+async function createCompany(page: Page, tag: string) {
+  const nombre = `Empresa E2E ${tag}`;
+  const response = await page.request.post("/api/companies", {
+    data: { nombre },
+  });
+  expect(response.status()).toBe(201);
+  return response.json();
+}
+
+async function createOpportunity(
+  page: Page,
+  input: { tag: string; company: string; stage?: string },
+) {
+  const nombre = `Oportunidad E2E ${input.tag}`;
+  await page.getByTitle("Nueva Oportunidad").click();
+  const form = page.locator('[data-testid="opportunity-form"]');
+  await expect(form).toBeVisible();
+  await form.locator('[name="nombre"]').fill(nombre);
+  await form.locator('[name="importe"]').fill("10000");
+  await form.locator('[name="empresaId"]').selectOption({
+    label: input.company,
+  });
+  if (input.stage) {
+    await form.locator('[name="stageId"]').selectOption({
+      label: input.stage,
+    });
+  }
+  await form.getByRole("button", { name: "Guardar" }).click();
+  await expect(form).not.toBeVisible();
+  return nombre;
+}
+
+test.describe("Pipeline unificado", () => {
   test.beforeEach(async ({ page }) => {
     await loginAsAdmin(page);
     await page.goto("/pipeline");
@@ -14,89 +56,131 @@ test.describe("Pipeline", () => {
     ).toBeVisible({ timeout: 15000 });
   });
 
-  test("should display pipeline columns", async ({ page }) => {
-    const names = page.locator(".pipeline-column-name");
-    await expect(names.first()).toBeVisible({ timeout: 15000 });
-    await expect(names).toContainText([
-      "Prospección",
-      "Calificación",
-      "Propuesta",
-      "Negociación",
-      "Ganado",
-    ]);
+  test("muestra nueve etapas ordenadas con scroll horizontal", async ({
+    page,
+  }) => {
+    const columns = page.locator('[data-testid="pipeline-column"]');
+    await expect(columns).toHaveCount(9);
+    await expect(page.locator(".pipeline-column-name")).toHaveText(stageNames);
+    const board = page.locator('[data-testid="pipeline-board"]');
+    const metrics = await board.evaluate((element) => ({
+      scrollWidth: element.scrollWidth,
+      clientWidth: element.clientWidth,
+    }));
+    expect(metrics.scrollWidth).toBeGreaterThan(metrics.clientWidth);
   });
 
-  test("should create new opportunity", async ({ page }) => {
-    const tag = uid();
-    await page.click("text=+");
-    await expect(page.locator("text=Nueva Oportunidad").first()).toBeVisible();
-
-    await page.fill('input[name="nombre"]', `Test Opportunity E2E ${tag}`);
-    await page.fill('input[name="importe"]', "50000");
-    await page.selectOption('select[name="pipelineId"]', { index: 1 });
-    await page.selectOption('select[name="stageId"]', { index: 1 });
-
-    await page.click('button:has-text("Crear")');
-    await expect(
-      page.locator(`text=Test Opportunity E2E ${tag}`).first(),
-    ).toBeVisible();
-  });
-
-  test("should drag and drop opportunity between stages", async ({ page }) => {
-    const tag = uid();
-    // Create a test opportunity first
-    await page.click("text=+");
-    await page.fill('input[name="nombre"]', `Drag Test ${tag}`);
-    await page.fill('input[name="importe"]', "10000");
-    await page.selectOption('select[name="pipelineId"]', { index: 1 });
-    await page.selectOption('select[name="stageId"]', { index: 1 });
-    await page.click('button:has-text("Crear")');
-
-    // Wait for card to appear
-    await expect(page.locator(`text=Drag Test ${tag}`).first()).toBeVisible();
-
-    // Drag and drop to next stage (la tarjeta arrastrable es el contenedor div.group)
-    const card = page.locator("div.group", { hasText: `Drag Test ${tag}` });
-    // Columna por su encabezado (hasText suelto matchea los selects "Mover a").
-    const targetColumn = page
-      .locator('[data-testid="pipeline-column"]')
-      .filter({
-        has: page.locator(".pipeline-column-name", { hasText: "Calificación" }),
-      });
-
-    await card.dragTo(targetColumn, {
-      // Esquina superior: el centro de la tarjeta cae sobre controles
-      // interactivos (botón/select) que no inician el arrastre HTML5.
-      sourcePosition: { x: 8, y: 8 },
-    });
-
-    // Verify move happened
-    await expect(
-      targetColumn.locator(`text=Drag Test ${tag}`).first(),
-    ).toBeVisible();
-  });
-
-  test("should not allow dragging completed opportunities", async ({
+  test("crea una oportunidad principal con empresa y la muestra en Kanban y Tabla", async ({
     page,
   }) => {
     const tag = uid();
-    // Create completed opportunity (Ganado = índice 6: placeholder + 6 etapas)
-    await page.click("text=+");
-    await page.fill('input[name="nombre"]', `Completed Test ${tag}`);
-    await page.fill('input[name="importe"]', "10000");
-    await page.selectOption('select[name="pipelineId"]', { index: 1 });
-    await page.selectOption('select[name="stageId"]', { index: 6 }); // Ganado
-    await page.click('button:has-text("Crear")');
-
-    // Verify it's not draggable (el atributo vive en el contenedor div.group)
-    const completedCard = page.locator("div.group", {
-      hasText: `Completed Test ${tag}`,
+    const company = await createCompany(page, tag);
+    const nombre = await createOpportunity(page, {
+      tag,
+      company: company.nombre,
     });
-    await expect(completedCard).toHaveAttribute("draggable", "false");
+    const card = page.locator('[data-testid="opportunity-card"]', {
+      hasText: nombre,
+    });
+    await expect(card).toBeVisible();
+    await expect(card).toContainText(company.nombre);
+    await expect(card).toContainText("Propietario:");
+    await expect(card).toContainText("Sin cotización");
+
+    await page.getByTestId("view-table").click();
+    const row = page.locator('[data-testid="opportunity-table"] tr', {
+      hasText: nombre,
+    });
+    await expect(row).toContainText(company.nombre);
+    await expect(row).toContainText("Sin cotización");
   });
 
-  test("should filter by stage", async ({ page }) => {
-    await page.selectOption('select[name="filtroStage"]', { index: 2 }); // Calificación
-    await expect(page.locator(".space-y-1\\.5")).toHaveCount(1);
+  test("mueve por drag-drop a ToDo", async ({ page }) => {
+    const tag = uid();
+    const company = await createCompany(page, tag);
+    const nombre = await createOpportunity(page, {
+      tag,
+      company: company.nombre,
+    });
+    const card = page.locator('[data-testid="opportunity-card"]', {
+      hasText: nombre,
+    });
+    const target = page.locator('[data-testid="pipeline-column"]').filter({
+      has: page.locator(".pipeline-column-name", { hasText: /^ToDo$/ }),
+    });
+
+    await card.dragTo(target, { sourcePosition: { x: 8, y: 8 } });
+    await expect(target.locator(`text=${nombre}`)).toBeVisible();
+  });
+
+  test("ofrece teclado y refleja Cierre=won en Tabla", async ({ page }) => {
+    const tag = uid();
+    const company = await createCompany(page, tag);
+    const nombre = await createOpportunity(page, {
+      tag,
+      company: company.nombre,
+    });
+    const card = page.locator('[data-testid="opportunity-card"]', {
+      hasText: nombre,
+    });
+    await card.locator('select[aria-label^="Mover "]').selectOption({
+      label: "Cierre",
+    });
+
+    await page.getByTestId("view-table").click();
+    const row = page.locator('[data-testid="opportunity-table"] tr', {
+      hasText: nombre,
+    });
+    await expect(row.getByTestId("opportunity-outcome")).toHaveText("Ganado");
+    await expect(row).toContainText("100%");
+  });
+
+  test("no permite arrastrar una oportunidad cerrada", async ({ page }) => {
+    const tag = uid();
+    const company = await createCompany(page, tag);
+    const nombre = await createOpportunity(page, {
+      tag,
+      company: company.nombre,
+      stage: "Cierre",
+    });
+    const card = page.locator('[data-testid="opportunity-card"]', {
+      hasText: nombre,
+    });
+    await expect(card).toHaveAttribute("draggable", "false");
+  });
+
+  test("comparte el filtro de etapa y conserva las nueve columnas", async ({
+    page,
+  }) => {
+    const request = page.waitForRequest(
+      (candidate) =>
+        candidate.method() === "GET" &&
+        candidate.url().includes("/api/oportunidades") &&
+        candidate.url().includes("stageId="),
+    );
+    await page.locator('[name="filtroStage"]').selectOption({ index: 2 });
+    await request;
+    await expect(page.locator('[data-testid="pipeline-column"]')).toHaveCount(
+      9,
+    );
+
+    const selected = await page.locator('[name="filtroStage"]').inputValue();
+    await page.getByTestId("view-table").click();
+    await expect(page.locator('[name="filtroStage"]')).toHaveValue(selected);
+    await expect(page.getByTestId("opportunity-table")).toBeVisible();
+  });
+
+  test("redirige las rutas legacy a Tabla y al mismo modal", async ({
+    page,
+  }) => {
+    await page.goto("/negocios");
+    await expect(page).toHaveURL(/\/pipeline\?vista=tabla/);
+    await expect(page.getByTestId("opportunity-table")).toBeVisible();
+
+    await page.goto("/negocios/crear");
+    await expect(page).toHaveURL(/\/pipeline\?/);
+    expect(new URL(page.url()).searchParams.get("vista")).toBe("tabla");
+    expect(new URL(page.url()).searchParams.get("crear")).toBe("1");
+    await expect(page.getByTestId("opportunity-form")).toBeVisible();
   });
 });

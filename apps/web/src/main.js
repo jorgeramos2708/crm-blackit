@@ -15,7 +15,6 @@ const Actividades = () => import("./views/Actividades.vue");
 const Reportes = () => import("./views/Reportes.vue");
 const Tareas = () => import("./views/Tareas.vue");
 const Calendario = () => import("./views/Calendario.vue");
-const Negocios = () => import("./views/Negocios.vue");
 const Productos = () => import("./views/Productos.vue");
 const Presupuestos = () => import("./views/Presupuestos.vue");
 const Empresas = () => import("./views/Empresas.vue");
@@ -28,6 +27,10 @@ const NotFound = () => import("./views/NotFound.vue");
 import { useAuthStore } from "./stores/auth";
 import { toast } from "./utils/toast";
 import { USER_MANAGER_ROLES } from "./utils/userManagement";
+import {
+  redirectNegocios,
+  redirectNegociosCrear,
+} from "./router/opportunityRoutes";
 import axios from "axios";
 import { createThemeProvider } from "./composables/useTheme";
 import autoAnimate from "@formkit/auto-animate";
@@ -88,10 +91,14 @@ const routes = [
   { path: "/reportes", component: Reportes, meta: { requiresAuth: true } },
   { path: "/tareas", component: Tareas, meta: { requiresAuth: true } },
   { path: "/calendario", component: Calendario, meta: { requiresAuth: true } },
-  { path: "/negocios", component: Negocios, meta: { requiresAuth: true } },
+  {
+    path: "/negocios",
+    redirect: redirectNegocios,
+    meta: { requiresAuth: true },
+  },
   {
     path: "/negocios/crear",
-    component: Negocios,
+    redirect: redirectNegociosCrear,
     meta: { requiresAuth: true },
   },
   { path: "/productos", component: Productos, meta: { requiresAuth: true } },

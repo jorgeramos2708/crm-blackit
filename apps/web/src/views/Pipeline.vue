@@ -9,6 +9,40 @@
         </h1>
       </div>
       <div class="flex items-center gap-3 flex-wrap">
+        <Input
+          v-model="filtroBusqueda"
+          name="filtroBusqueda"
+          type="search"
+          placeholder="Buscar oportunidad..."
+          aria-label="Buscar oportunidades"
+          @input="fetchData"
+        />
+        <Select
+          v-model="filtroPipeline"
+          name="filtroPipeline"
+          aria-label="Filtrar por pipeline"
+          @change="onPipelineFilterChange"
+        >
+          <option value="">Todos los pipelines</option>
+          <option v-for="p in pipelines" :key="p.id" :value="p.id">
+            {{ p.nombre }}
+          </option>
+        </Select>
+        <Select
+          v-model="filtroPropietario"
+          name="filtroPropietario"
+          aria-label="Filtrar por propietario"
+          @change="fetchData"
+        >
+          <option value="">Todos los propietarios</option>
+          <option
+            v-for="user in ownerFilterOptions"
+            :key="user.id"
+            :value="user.id"
+          >
+            {{ user.name || user.email || user.id }}
+          </option>
+        </Select>
         <Select
           v-model="alcance"
           name="alcance"
@@ -24,14 +58,39 @@
           name="filtroStage"
           title="Filtrar por etapa"
           aria-label="Filtrar por etapa"
+          @change="fetchData"
         >
           <option value="">Todas las etapas</option>
-          <option v-for="s in stages" :key="s.id" :value="s.id">
+          <option v-for="s in stagesVisibles" :key="s.id" :value="s.id">
             {{ s.nombre }}
           </option>
         </Select>
       </div>
       <div class="flex gap-2">
+        <div
+          class="flex rounded-lg border border-zinc-200 p-1 dark:border-zinc-700"
+          role="group"
+          aria-label="Vista de oportunidades"
+        >
+          <Btn
+            data-testid="view-kanban"
+            size="sm"
+            :variant="vista === 'kanban' ? 'primary' : 'ghost'"
+            :aria-pressed="vista === 'kanban'"
+            @click="cambiarVista('kanban')"
+          >
+            Kanban
+          </Btn>
+          <Btn
+            data-testid="view-table"
+            size="sm"
+            :variant="vista === 'tabla' ? 'primary' : 'ghost'"
+            :aria-pressed="vista === 'tabla'"
+            @click="cambiarVista('tabla')"
+          >
+            Tabla
+          </Btn>
+        </div>
         <Btn
           href="/api/oportunidades/export"
           variant="icon"
@@ -41,7 +100,8 @@
           <Icon name="download" class="h-4 w-4" />
         </Btn>
         <Btn
-          @click="showNewOportunidad = true"
+          v-if="canEdit"
+          @click="abrirCreacion"
           variant="primary"
           title="Nueva Oportunidad"
           aria-label="Nueva Oportunidad"
@@ -51,7 +111,8 @@
       </div>
     </header>
     <div
-      class="gap-3 max-md:flex max-md:overflow-x-auto max-md:pb-2 max-md:snap-x md:grid md:grid-cols-3 md:overflow-visible xl:grid-cols-5"
+      v-if="vista === 'kanban'"
+      class="flex flex-nowrap gap-3 overflow-x-auto pb-3 snap-x"
       data-testid="pipeline-board"
     >
       <div
@@ -59,7 +120,7 @@
         :key="stage.id"
         data-testid="pipeline-column"
         :data-stage="stage.id"
-        class="p-3 rounded-xl flex flex-col border max-md:min-w-[260px] max-md:snap-start"
+        class="p-3 rounded-xl flex flex-col border min-w-[280px] w-[280px] flex-shrink-0 snap-start"
         :style="{
           backgroundColor: `color-mix(in srgb, ${getStageColor(stage)} 9%, var(--card))`,
           borderColor: 'var(--card-border)',
@@ -99,26 +160,31 @@
           <div
             v-for="opp in oportunidadesPorStage[stage.id] || []"
             :key="opp.id"
+            data-testid="opportunity-card"
+            :data-opportunity-id="opp.id"
             class="p-2 rounded-lg bg-white dark:bg-zinc-800 border border-zinc-200 dark:border-zinc-700 text-zinc-900 dark:text-zinc-100 group relative transition-opacity"
             :class="[
               draggedOportunidad?.id === opp.id
                 ? 'opacity-40 scale-[0.98]'
                 : '',
-              bloqueada(opp) ? 'cursor-default opacity-70' : 'cursor-grab',
+              !canEdit || bloqueada(opp)
+                ? 'cursor-default opacity-70'
+                : 'cursor-grab',
             ]"
-            :draggable="!bloqueada(opp)"
+            :draggable="canEdit && !bloqueada(opp)"
             @dragstart="onDragStart(opp, $event)"
             @dragend="onDragEnd"
           >
             <div class="flex items-center justify-between mb-1">
               <div
                 class="font-medium text-xs truncate max-w-xs"
-                :title="opp.nombre"
+                :title="empresaLabel(opp.empresaId)"
               >
-                {{ opp.nombre }}
+                {{ empresaLabel(opp.empresaId) }}
               </div>
               <span class="flex items-center gap-1">
                 <span
+                  data-testid="opportunity-health"
                   class="h-2 w-2 rounded-full flex-shrink-0"
                   :class="
                     SALUD_ESTILO[
@@ -134,8 +200,25 @@
                 </span>
               </span>
             </div>
+            <div
+              class="mt-1 truncate text-xs font-semibold"
+              :title="opp.nombre"
+            >
+              {{ opp.nombre }}
+            </div>
+            <div
+              class="mt-1 truncate text-[10px] text-zinc-600 dark:text-zinc-300"
+            >
+              Propietario: {{ ownerLabel(opp) }}
+            </div>
             <div class="text-[10px] text-zinc-800 dark:text-zinc-200">
               {{ formatCurrency(opp.importe) }}
+            </div>
+            <div
+              class="mt-1 truncate text-[10px] text-zinc-600 dark:text-zinc-300"
+              :title="cotizacionLabel(opp)"
+            >
+              {{ cotizacionLabel(opp) }}
             </div>
             <Badge
               v-if="opp.completadoEn"
@@ -147,7 +230,17 @@
             >
             <div class="flex gap-1 mt-1">
               <Btn
-                v-if="!bloqueada(opp)"
+                v-if="canEdit"
+                variant="ghost"
+                :data-testid="'edit-' + opp.id"
+                title="Ver o editar oportunidad"
+                :aria-label="'Ver o editar ' + opp.nombre"
+                @click="abrirEdicion(opp)"
+              >
+                <Icon name="editar" class="h-4 w-4" />
+              </Btn>
+              <Btn
+                v-if="canEdit && !bloqueada(opp)"
                 variant="icon"
                 :title="
                   esEtapaCerrada(getStage(opp.stageId))
@@ -176,7 +269,7 @@
                 />
               </Btn>
               <select
-                v-if="!bloqueada(opp)"
+                v-if="canEdit && !bloqueada(opp)"
                 class="ml-auto max-w-[110px] truncate rounded-lg border border-zinc-200 bg-white/70 px-1 py-0.5 text-[10px] text-zinc-600 dark:border-zinc-600 dark:bg-zinc-800/70 dark:text-zinc-300"
                 :aria-label="'Mover ' + opp.nombre + ' a etapa'"
                 :value="opp.stageId"
@@ -211,85 +304,131 @@
       </div>
     </div>
 
-    <!-- Modal Nueva Oportunidad -->
-    <Modal :open="showNewOportunidad" @close="showNewOportunidad = false">
-      <template #title>
-        <h2 class="text-xl font-bold mb-4">Nueva Oportunidad</h2>
-      </template>
-      <form @submit.prevent="crearOportunidad" class="space-y-4">
-        <Field label="Pipeline">
-          <Select
-            v-model="nuevaOportunidad.pipelineId"
-            name="pipelineId"
-            required
-            class="w-full"
-          >
-            <option value="">Seleccionar pipeline</option>
-            <option v-for="p in pipelines" :key="p.id" :value="p.id">
-              {{ p.nombre }}
-            </option>
-          </Select>
-        </Field>
-        <Field label="Etapa">
-          <Select
-            v-model="nuevaOportunidad.stageId"
-            name="stageId"
-            required
-            class="w-full"
-          >
-            <option value="">Seleccionar etapa</option>
-            <option v-for="s in stages" :key="s.id" :value="s.id">
-              {{ s.nombre }}
-            </option>
-          </Select>
-        </Field>
-        <Field label="Nombre">
-          <Input
-            v-model="nuevaOportunidad.nombre"
-            name="nombre"
-            type="text"
-            required
-            class="w-full"
-          />
-        </Field>
-        <div>
-          <label class="block text-sm mb-1">Importe</label>
-          <input
-            v-model.number="nuevaOportunidad.importe"
-            name="importe"
-            type="number"
-            min="0"
-            class="w-full px-4 py-2 rounded-lg border border-zinc-300 dark:border-zinc-600 bg-white dark:bg-zinc-700 text-sm focus-ring"
-            @focus="onImporteFocus"
-          />
-        </div>
-        <Field label="Descripción">
-          <Input
-            v-model="nuevaOportunidad.descripcion"
-            multiline
-            :rows="3"
-            class="w-full"
-          />
-        </Field>
-        <CustomFields entidad="oportunidad" v-model="nuevaOportunidad.custom" />
-        <div class="flex gap-2 pt-4">
-          <Btn
-            type="button"
-            variant="outline"
-            class="flex-1"
-            @click="showNewOportunidad = false"
-            >Cancelar</Btn
-          >
-          <Btn
-            type="submit"
-            class="flex-1"
-            :disabled="creando"
-            :loading="creando"
-            >{{ creando ? "Creando..." : "Crear" }}</Btn
-          >
-        </div>
-      </form>
-    </Modal>
+    <Card v-else class="overflow-x-auto" data-testid="opportunity-table">
+      <Table :cols="['30%', '20%', '15%', '15%', '10%', '10%']">
+        <template #head>
+          <tr>
+            <Th>Negocio</Th>
+            <Th>Etapa</Th>
+            <Th align="right">Importe</Th>
+            <Th align="right">Probabilidad</Th>
+            <Th></Th>
+            <Th></Th>
+          </tr>
+        </template>
+        <tr
+          v-for="o in negocios"
+          :key="o.id"
+          :data-opportunity-id="o.id"
+          class="hover:bg-zinc-50 dark:hover:bg-zinc-700/50"
+        >
+          <Td primary>
+            <div>{{ o.nombre }}</div>
+            <div class="mt-1 text-xs font-normal text-zinc-500">
+              {{ empresaLabel(o.empresaId) }} · Propietario: {{ ownerLabel(o) }}
+            </div>
+            <div class="mt-1 text-xs font-normal text-zinc-500">
+              {{ cotizacionLabel(o) }}
+            </div>
+            <Badge
+              v-if="opportunityOutcome(o) !== 'open'"
+              :color="opportunityOutcome(o) === 'won' ? 'green' : 'red'"
+              variant="pill"
+              :dot="false"
+              class="mt-1"
+              data-testid="opportunity-outcome"
+            >
+              {{ outcomeLabel(o) }}
+            </Badge>
+          </Td>
+          <td class="px-6 py-4">
+            <Select
+              :modelValue="o.stageId"
+              :hex="getStage(o.stageId)?.color || ''"
+              :disabled="!canEdit || bloqueada(o)"
+              @change="moverTeclado(o, $event.target.value)"
+              size="sm"
+              :aria-label="'Mover ' + o.nombre + ' a etapa'"
+            >
+              <option v-for="s in stages" :key="s.id" :value="s.id">
+                {{ s.nombre }}
+              </option>
+            </Select>
+          </td>
+          <Td align="right" tone="strong" class="tabular-nums">
+            {{ formatCurrency(o.importe) }}
+          </Td>
+          <Td align="right" tone="strong" class="tabular-nums">
+            {{ o.probabilidad ?? 50 }}%
+          </Td>
+          <td class="px-6 py-4 text-right whitespace-nowrap">
+            <Btn
+              v-if="canEdit"
+              variant="ghost"
+              :data-testid="'edit-' + o.id"
+              title="Ver o editar oportunidad"
+              :aria-label="'Ver o editar ' + o.nombre"
+              @click="abrirEdicion(o)"
+            >
+              <Icon name="editar" class="h-4 w-4" />
+            </Btn>
+            <Btn
+              v-if="canEdit && !bloqueada(o)"
+              variant="icon"
+              title="Cerrar negocio"
+              :aria-label="'Cerrar ' + o.nombre"
+              @click="abrirCierre(o)"
+            >
+              <Icon name="pipeline" class="h-4 w-4" />
+            </Btn>
+            <Btn
+              v-else-if="canEdit && bloqueada(o)"
+              variant="ghost"
+              :data-testid="'reopen-' + o.id"
+              title="Reabrir"
+              :aria-label="'Reabrir ' + o.nombre"
+              @click="reabrir(o)"
+            >
+              <Icon name="reabrir" class="h-4 w-4" />
+            </Btn>
+          </td>
+          <td class="px-6 py-4 text-right whitespace-nowrap">
+            <Btn
+              v-if="canDelete"
+              variant="ghost"
+              class="text-red-600 hover:bg-red-50 dark:hover:bg-red-900/20"
+              :data-testid="'delete-' + o.id"
+              title="Eliminar"
+              :aria-label="'Eliminar ' + o.nombre"
+              @click="eliminar(o)"
+            >
+              <Icon name="eliminar" class="h-4 w-4" />
+            </Btn>
+          </td>
+        </tr>
+        <TableState v-if="cargando && !negocios.length" :colspan="6" loading />
+        <TableState v-if="!cargando && !negocios.length" :colspan="6">
+          Sin oportunidades con los filtros seleccionados.
+        </TableState>
+      </Table>
+    </Card>
+
+    <OpportunityFormModal
+      :open="showModal"
+      :editing="editing"
+      :pipelines="pipelines"
+      :stages="stages"
+      :empresas="empresas"
+      :contactos="contactos"
+      :usuarios="usuarios"
+      :actor="actor"
+      :can-assign="canAssign"
+      :initial-company-id="empresaId"
+      :initial-contact-id="initialContactId"
+      :preferred-pipeline-id="filtroPipeline"
+      @close="closeOpportunityModal"
+      @saved="onOpportunitySaved"
+    />
 
     <!-- Modal Cierre Oportunidad (Ganado/Perdido) -->
     <Modal
@@ -365,28 +504,66 @@
 
 <script setup>
 import { ref, computed, onMounted } from "vue";
+import { useRoute, useRouter } from "vue-router";
 import axios from "axios";
 import { toast } from "../utils/toast";
+import { confirmar } from "../utils/confirm";
 import { formatCurrency, loadCurrency } from "../utils/currency";
 import { saludOportunidad, SALUD_ESTILO } from "../utils/salud";
-import CustomFields from "../components/CustomFields.vue";
+import OpportunityFormModal from "../components/OpportunityFormModal.vue";
 import Btn from "../components/Btn.vue";
 import Badge from "../components/Badge.vue";
 import Card from "../components/Card.vue";
+import Table from "../components/Table.vue";
+import Th from "../components/Th.vue";
+import Td from "../components/Td.vue";
+import TableState from "../components/TableState.vue";
 import Modal from "../components/Modal.vue";
 import Field from "../components/Field.vue";
 import Input from "../components/Input.vue";
 import Select from "../components/Select.vue";
 import Icon from "../components/Icon.vue";
+import { useAuthStore } from "../stores/auth";
+import {
+  canAssignCommercialOwner,
+  canDeleteCommercialRecords,
+  canEditCommercialRecords,
+  commercialOwnerLabel,
+} from "../utils/commercialOwnership";
 
+const route = useRoute();
+const router = useRouter();
+const vista = ref(route.query.vista === "tabla" ? "tabla" : "kanban");
 const stages = ref([]);
 const oportunidades = ref([]);
+const negocios = computed(() => oportunidades.value);
 const pipelines = ref([]);
+const empresas = ref([]);
+const contactos = ref([]);
+const usuarios = ref([]);
+const cotizaciones = ref([]);
+const authStore = useAuthStore();
+const actor = computed(() => authStore.user || {});
+const canAssign = computed(() => canAssignCommercialOwner(actor.value));
+const canEdit = computed(() => canEditCommercialRecords(actor.value));
+const canDelete = computed(() => canDeleteCommercialRecords(actor.value));
 const cargando = ref(true);
-const alcance = ref("");
-const filtroStage = ref("");
-const showNewOportunidad = ref(false);
-const creando = ref(false);
+const empresaId = ref(String(route.query.empresaId || ""));
+const initialContactId = String(route.query.contactoId || "");
+const filtroBusqueda = ref(String(route.query.q || ""));
+const filtroPipeline = ref(String(route.query.pipelineId || ""));
+const filtroPropietario = ref(String(route.query.propietarioId || ""));
+const alcance = ref(String(route.query.alcance || ""));
+const filtroStage = ref(String(route.query.stageId || ""));
+const showModal = ref(false);
+const editing = ref(null);
+const ownerFilterOptions = computed(() => {
+  const options = [...usuarios.value];
+  if (actor.value.id && !options.some((user) => user.id === actor.value.id)) {
+    options.unshift(actor.value);
+  }
+  return options;
+});
 
 const showCloseModal = ref(false);
 const savingClose = ref(false);
@@ -398,36 +575,118 @@ const closeForm = ref({
   importe: null,
 });
 
-const nuevaOportunidad = ref({
-  nombre: "",
-  pipelineId: "",
-  stageId: "",
-  importe: 0,
-  ivaIncluido: false,
-  descripcion: "",
-  custom: {},
-});
+const abrirCreacion = () => {
+  editing.value = null;
+  showModal.value = true;
+};
 
-const onImporteFocus = () => {
-  if (nuevaOportunidad.value.importe === 0) {
-    nuevaOportunidad.value.importe = "";
+const abrirEdicion = (oportunidad) => {
+  editing.value = oportunidad;
+  showModal.value = true;
+};
+
+const eliminar = async (oportunidad) => {
+  if (!canDelete.value) return;
+  if (!(await confirmar(`¿Eliminar "${oportunidad.nombre}"?`))) return;
+  try {
+    await axios.delete(`/api/oportunidades/${oportunidad.id}`);
+    toast.exito("Oportunidad eliminada");
+    await fetchData();
+  } catch (error) {
+    toast.error(error.response?.data?.error || "Error al eliminar");
   }
 };
 
+const reabrir = async (oportunidad) => {
+  if (!canEdit.value) return;
+  const candidates = stages.value
+    .filter(
+      (stage) =>
+        stage.pipelineId === oportunidad.pipelineId &&
+        stage.activo !== false &&
+        stage.outcome === "open",
+    )
+    .sort((a, b) => Number(a.orden || 0) - Number(b.orden || 0));
+  const target = candidates.find((stage) => stage.esInicial) || candidates[0];
+  if (!target) {
+    toast.error("No hay una etapa abierta disponible para reabrir");
+    return;
+  }
+  if (!(await confirmar(`¿Reabrir "${oportunidad.nombre}"?`))) return;
+  try {
+    await axios.put(`/api/oportunidades/${oportunidad.id}`, {
+      stageId: target.id,
+    });
+    toast.exito("Oportunidad reabierta");
+    await fetchData();
+  } catch (error) {
+    toast.error(error.response?.data?.error || "Error al reabrir");
+  }
+};
+
+const closeOpportunityModal = () => {
+  showModal.value = false;
+  editing.value = null;
+  if (route.query.crear) {
+    const query = { ...route.query };
+    delete query.crear;
+    router.replace({ path: "/pipeline", query });
+  }
+};
+
+const onOpportunitySaved = async () => {
+  closeOpportunityModal();
+  await fetchData();
+};
+
+const cambiarVista = (nextView) => {
+  vista.value = nextView;
+  router.replace({
+    path: "/pipeline",
+    query: { ...route.query, vista: nextView },
+  });
+};
+
 const stagesVisibles = computed(() =>
-  filtroStage.value
-    ? stages.value.filter((s) => s.id === filtroStage.value)
-    : stages.value,
+  stages.value
+    .filter(
+      (stage) =>
+        stage.activo !== false &&
+        (!filtroPipeline.value || stage.pipelineId === filtroPipeline.value),
+    )
+    .sort(
+      (a, b) =>
+        String(a.pipelineId || "").localeCompare(String(b.pipelineId || "")) ||
+        Number(a.orden || 0) - Number(b.orden || 0) ||
+        String(a.id).localeCompare(String(b.id)),
+    ),
 );
 
 const oportunidadesPorStage = computed(() => {
   const grouped = {};
   stages.value.forEach((s) => (grouped[s.id] = []));
   oportunidades.value.forEach((o) => {
-    if (grouped[o.stageId]) grouped[o.stageId].push(o);
+    const stage = stages.value.find((item) => item.id === o.stageId);
+    const closed = stage?.outcome && stage.outcome !== "open";
+    if ((o.esPrincipal !== false || closed) && grouped[o.stageId]) {
+      grouped[o.stageId].push(o);
+    }
   });
   return grouped;
 });
+
+const empresaLabel = (id) =>
+  empresas.value.find((empresa) => empresa.id === id)?.nombre || "Sin empresa";
+const ownerLabel = (oportunidad) =>
+  commercialOwnerLabel(oportunidad, usuarios.value, actor.value);
+const cotizacionLabel = (oportunidad) => {
+  const candidates = cotizaciones.value.filter(
+    (quote) => quote.oportunidadId === oportunidad.id,
+  );
+  const quote = candidates.find((item) => item.esVigente) || candidates[0];
+  if (!quote) return "Sin cotización";
+  return `${quote.folio || "Cotización"} · ${quote.estado || "Sin estado"}`;
+};
 
 const draggedOportunidad = ref(null);
 const dropTarget = ref(null);
@@ -483,6 +742,17 @@ const bloqueada = (opp) => {
 };
 
 const getStage = (stageId) => stages.value.find((s) => s.id === stageId);
+const opportunityOutcome = (opp) => {
+  const outcome = getStage(opp.stageId)?.outcome;
+  if (outcome) return outcome;
+  if (opp.estadoCierre === "ganado") return "won";
+  if (opp.estadoCierre === "perdido") return "lost";
+  return "open";
+};
+const outcomeLabel = (opp) => {
+  const outcome = opportunityOutcome(opp);
+  return outcome === "won" ? "Ganado" : outcome === "lost" ? "Perdido" : "";
+};
 
 const abrirCierre = (opp) => {
   const st = stages.value.find((s) => s.id === opp.stageId);
@@ -566,20 +836,59 @@ const getStageTextColor = (stage) => {
   return luminance > 0.6 ? "#374151" : "#ffffff";
 };
 
+const onPipelineFilterChange = async () => {
+  filtroStage.value = "";
+  await fetchData();
+};
+
+const responseRows = (response) => {
+  const payload = response?.data;
+  const rows = payload?.data ?? payload;
+  return Array.isArray(rows) ? rows : [];
+};
+
 const fetchData = async () => {
   try {
-    const [stagesRes, oppsRes, pipelinesRes] = await Promise.all([
-      axios.get("/api/pipeline-stages"),
-      axios.get("/api/oportunidades", {
-        params: alcance.value
-          ? { alcance: alcance.value, limit: 200 }
-          : { limit: 200 },
+    const params = { limit: 500 };
+    if (filtroBusqueda.value) params.q = filtroBusqueda.value;
+    if (filtroPipeline.value) params.pipelineId = filtroPipeline.value;
+    if (empresaId.value) params.empresaId = empresaId.value;
+    if (filtroStage.value) params.stageId = filtroStage.value;
+    if (filtroPropietario.value) params.propietarioId = filtroPropietario.value;
+    if (alcance.value) params.alcance = alcance.value;
+    const canLoadUsers = ["superadmin", "admin", "gerencial"].includes(
+      actor.value.role,
+    );
+    const [
+      stagesRes,
+      oppsRes,
+      pipelinesRes,
+      companiesRes,
+      contactsRes,
+      quotesRes,
+      usersRes,
+    ] = await Promise.all([
+      axios.get("/api/pipeline-stages", {
+        params: filtroPipeline.value
+          ? { pipelineId: filtroPipeline.value }
+          : {},
       }),
+      axios.get("/api/oportunidades", { params }),
       axios.get("/api/pipelines"),
+      axios.get("/api/companies", {
+        params: { limit: 500, sortBy: "nombre", sortDir: "asc" },
+      }),
+      axios.get("/api/contactos", { params: { limit: 500 } }),
+      axios.get("/api/presupuestos", { params: { limit: 500 } }),
+      canLoadUsers ? axios.get("/api/users") : Promise.resolve({ data: [] }),
     ]);
-    stages.value = stagesRes.data.data || stagesRes.data;
-    oportunidades.value = oppsRes.data.data || oppsRes.data;
-    pipelines.value = pipelinesRes.data.data || pipelinesRes.data;
+    stages.value = responseRows(stagesRes);
+    oportunidades.value = responseRows(oppsRes);
+    pipelines.value = responseRows(pipelinesRes);
+    empresas.value = responseRows(companiesRes);
+    contactos.value = responseRows(contactsRes);
+    cotizaciones.value = responseRows(quotesRes);
+    usuarios.value = responseRows(usersRes);
   } catch (e) {
     console.error("Error fetching data:", e);
     toast.error("Error al cargar el pipeline");
@@ -588,46 +897,8 @@ const fetchData = async () => {
   }
 };
 
-const crearOportunidad = async () => {
-  if (
-    !nuevaOportunidad.value.nombre ||
-    !nuevaOportunidad.value.pipelineId ||
-    !nuevaOportunidad.value.stageId
-  ) {
-    toast.error("Complete los campos obligatorios");
-    return;
-  }
-  creando.value = true;
-  try {
-    const payload = {
-      ...nuevaOportunidad.value,
-      importe: Math.max(
-        0,
-        Math.round(Number(nuevaOportunidad.value.importe) || 0),
-      ),
-    };
-    const response = await axios.post("/api/oportunidades", payload);
-    oportunidades.value.push(response.data.data || response.data);
-    showNewOportunidad.value = false;
-    nuevaOportunidad.value = {
-      nombre: "",
-      pipelineId: "",
-      stageId: "",
-      importe: 0,
-      ivaIncluido: false,
-      descripcion: "",
-      custom: {},
-    };
-  } catch (e) {
-    console.error("Error creating oportunidad:", e);
-    toast.error("Error al crear oportunidad");
-  } finally {
-    creando.value = false;
-  }
-};
-
 const onDragStart = (opp, event) => {
-  if (bloqueada(opp)) return;
+  if (!canEdit.value || bloqueada(opp)) return;
   draggedOportunidad.value = opp;
   dropTarget.value = null;
   if (event?.dataTransfer) {
@@ -651,7 +922,8 @@ const onDragLeave = (stageId) => {
 
 // Alternativa por teclado al drag-and-drop (accesibilidad).
 const moverTeclado = async (opp, stageId) => {
-  if (!stageId || bloqueada(opp) || opp.stageId === stageId) return;
+  if (!canEdit.value || !stageId || bloqueada(opp) || opp.stageId === stageId)
+    return;
   draggedOportunidad.value = opp;
   await onDrop(stageId);
 };
@@ -665,6 +937,11 @@ const textoSalud = (opp) => {
 };
 
 const onDrop = async (stageId) => {
+  if (!canEdit.value) {
+    draggedOportunidad.value = null;
+    dropTarget.value = null;
+    return;
+  }
   const opp = draggedOportunidad.value;
   draggedOportunidad.value = null;
   dropTarget.value = null;
@@ -686,8 +963,22 @@ const onDrop = async (stageId) => {
     if (opp.completadoEn && !remainsWon) {
       body.completadoEn = null;
     }
-    await axios.put(`/api/oportunidades/${opp.id}`, body);
+    const response = await axios.put(`/api/oportunidades/${opp.id}`, body);
+    const updated = response?.data?.data || response?.data;
+    if (updated && typeof updated === "object") Object.assign(opp, updated);
     opp.stageId = stageId;
+    if (st?.outcome === "open") {
+      opp.estadoCierre = "abierto";
+      opp.probabilidad =
+        updated?.probabilidad ?? st.probabilidad ?? opp.probabilidad;
+      if (updated?.completadoEn === undefined) opp.completadoEn = null;
+      if (updated?.cerradoEn === undefined) opp.cerradoEn = null;
+    } else if (st?.outcome === "won" || st?.outcome === "lost") {
+      opp.estadoCierre = st.outcome === "won" ? "ganado" : "perdido";
+      opp.probabilidad = st.outcome === "won" ? 100 : 0;
+      opp.esPrincipal = false;
+      if (!opp.completadoEn) opp.completadoEn = new Date().toISOString();
+    }
     if (body.completadoEn === null) opp.completadoEn = null;
   } catch (e) {
     console.error("Error moving oportunidad:", e);
@@ -699,6 +990,7 @@ const onDrop = async (stageId) => {
 onMounted(async () => {
   await loadCurrency();
   await fetchData();
+  if (route.query.crear === "1") abrirCreacion();
 });
 </script>
 

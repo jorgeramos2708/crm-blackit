@@ -2,6 +2,14 @@ import { describe, it, expect, vi, beforeEach } from "vitest";
 import { mount, flushPromises } from "@vue/test-utils";
 import { createPinia, setActivePinia } from "pinia";
 
+const route = { path: "/pipeline", query: {} };
+const router = { replace: vi.fn(), push: vi.fn() };
+vi.mock("vue-router", async (importOriginal) => ({
+  ...(await importOriginal()),
+  useRoute: () => route,
+  useRouter: () => router,
+}));
+
 vi.mock("axios", () => ({
   default: {
     get: vi.fn(),
@@ -14,6 +22,7 @@ vi.mock("axios", () => ({
 import axios from "axios";
 import Pipeline from "./Pipeline.vue";
 import { estadoToasts } from "../utils/toast";
+import { useAuthStore } from "../stores/auth";
 
 const mockedGet = axios.get as unknown as ReturnType<typeof vi.fn>;
 const mockedPut = axios.put as unknown as ReturnType<typeof vi.fn>;
@@ -58,6 +67,13 @@ describe("Pipeline drag & drop", () => {
   beforeEach(() => {
     setActivePinia(createPinia());
     vi.clearAllMocks();
+    useAuthStore().user = {
+      id: "admin-1",
+      name: "Admin",
+      email: "admin@test.local",
+      role: "admin",
+      activo: true,
+    } as any;
     estadoToasts.items.value = [];
   });
 

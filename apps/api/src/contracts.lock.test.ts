@@ -114,7 +114,7 @@ describe("Blindado Web — contratos congelados (contracts.golden.json)", () => 
       const src = readWeb(`src/views/${view}.vue`);
       expect(extractCols(src), view).toEqual(expected);
     }
-    expect(webGolden.colsExact.Negocios).toEqual([
+    expect(webGolden.colsExact.Pipeline).toEqual([
       "30%",
       "20%",
       "15%",

@@ -320,6 +320,7 @@ interface OportunidadesQuery {
   stageId?: string;
   pipelineId?: string;
   empresaId?: string;
+  propietarioId?: string;
   sortBy?: string;
   sortDir?: string;
   alcance?: string;
@@ -3203,6 +3204,7 @@ export async function registerAuthRoutes(app: FastifyInstance) {
           stageId,
           pipelineId,
           empresaId,
+          propietarioId,
           sortBy = "createdAt",
           sortDir = "desc",
           alcance,
@@ -3219,6 +3221,9 @@ export async function registerAuthRoutes(app: FastifyInstance) {
         if (pipelineId)
           conditions.push(eq(oportunidades.pipelineId, pipelineId));
         if (empresaId) conditions.push(eq(oportunidades.empresaId, empresaId));
+        if (propietarioId) {
+          conditions.push(eq(oportunidades.propietarioId, propietarioId));
+        }
         if (isAuthScopeV2Enabled()) {
           const scope = await resolveVisibilityScope(
             pool,

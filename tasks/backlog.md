@@ -2,21 +2,12 @@
 
 ## In Progress
 
-_Vacío._
-
-## Ready
-
-### T011 — Kanban/Tabla unificado
-
-- **Owner:** Leonardo + Michelangelo
-- **Aceptación:** nueve etapas, empresa/owner/cotización, filtros, drag-drop/teclado, móvil y tres motores.
-- **Dependencias:** T009, T010. **Estimación:** L.
-
 ### T012 — Comentarios y reportes por alcance
-
 - **Owner:** Donatello + Leonardo
 - **Aceptación:** Admon comenta sin editar; reportes individual/subárbol/grupo con paridad UI/CSV/PDF/email.
 - **Dependencias:** T005, T009, T011. **Estimación:** M.
+
+## Ready
 
 ### T013 — Masivos y mailing autorizados
 
@@ -35,6 +26,12 @@ _Vacío._
 _Vacío._
 
 ## Done
+
+### T011 — Kanban/Tabla unificado
+- **Owner:** Leonardo + Michelangelo
+- **Aceptación:** nueve etapas, empresa/owner/cotización, filtros, drag-drop/teclado, móvil y tres motores.
+- **Dependencias:** T009, T010. **Estimación:** L.
+- **Evidencia:** `tasks/evidence/T011.md`; API 195/195, web 163 ejecutadas + 3 skips, builds verdes. E2E vivo/multi-motor pendiente para T014.
 
 ### T010 — Pipeline estable y configurable
 

@@ -8,8 +8,8 @@ function read(name: string): string {
   return readFileSync(resolve(views, name), "utf-8");
 }
 
-describe("Blindado: Negocios.vue", () => {
-  const src = read("Negocios.vue");
+describe("Blindado: Pipeline.vue (Tabla de oportunidades)", () => {
+  const src = read("Pipeline.vue");
 
   it("cols define 6 anchos", () => {
     const m = src.match(/:cols="\[([^\]]+)\]"/);
