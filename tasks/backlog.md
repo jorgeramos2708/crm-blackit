@@ -6,12 +6,6 @@ _Vacío._
 
 ## Ready
 
-### T010 — Pipeline estable y configurable
-
-- **Owner:** Donatello + Splinter
-- **Aceptación:** key/outcome, CRUD/reordenación, mapa de etapas, Cierre/Caído y protección de etapas en uso.
-- **Dependencias:** T003, T009. **Estimación:** L.
-
 ### T011 — Kanban/Tabla unificado
 
 - **Owner:** Leonardo + Michelangelo
@@ -41,6 +35,13 @@ _Vacío._
 _Vacío._
 
 ## Done
+
+### T010 — Pipeline estable y configurable
+
+- **Owner:** Donatello + Splinter
+- **Aceptación:** key/outcome, CRUD/reordenación, mapa de etapas, Cierre/Caído y protección de etapas en uso.
+- **Dependencias:** T003, T009. **Estimación:** L.
+- **Evidencia:** `tasks/evidence/T010.md`; API 194/194, web 154 ejecutadas + 3 skips, migración 13/13, typecheck/build verdes y 005 idempotente. Sin commits, despliegue ni activación V2; conciliación real, E2E/restore y concurrencia quedan para operación/T014.
 
 ### T009 — Empresa, oportunidad y cotización
 

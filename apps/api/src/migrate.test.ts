@@ -122,6 +122,37 @@ async function allowLegacyCommercialRelations(removeHistory = true) {
   );
 }
 
+async function allowLegacyPipelineStages() {
+  await pool.query(
+    "DELETE FROM public.schema_migrations WHERE version = '005'",
+  );
+  await pool.query(
+    "ALTER TABLE public.oportunidades DROP CONSTRAINT IF EXISTS oportunidades_stage_pipeline_fkey",
+  );
+  await pool.query(
+    "ALTER TABLE public.pipeline_stages DROP CONSTRAINT IF EXISTS pipeline_stages_outcome_check",
+  );
+  await pool.query(
+    "ALTER TABLE public.pipeline_stages DROP CONSTRAINT IF EXISTS pipeline_stages_key_check",
+  );
+  await pool.query(
+    "DROP INDEX IF EXISTS public.pipeline_stages_pipeline_key_idx",
+  );
+  await pool.query(
+    "DROP INDEX IF EXISTS public.pipeline_stages_pipeline_orden_idx",
+  );
+  await pool.query(
+    "DROP INDEX IF EXISTS public.pipeline_stages_one_initial_idx",
+  );
+  await pool.query(
+    "DROP INDEX IF EXISTS public.pipeline_stages_id_pipeline_idx",
+  );
+  await pool.query("DROP TABLE IF EXISTS public.pipeline_stage_migration_map");
+  await pool.query(
+    "ALTER TABLE public.pipeline_stages DROP COLUMN IF EXISTS key, DROP COLUMN IF EXISTS outcome, DROP COLUMN IF EXISTS activo",
+  );
+}
+
 describeMigration("historial del bootstrap", () => {
   beforeEach(async () => {
     await pool.query("DROP SCHEMA public CASCADE");
@@ -146,7 +177,7 @@ describeMigration("historial del bootstrap", () => {
        FROM public.schema_migrations
        ORDER BY version`,
     );
-    expect(history.rows).toHaveLength(4);
+    expect(history.rows).toHaveLength(5);
     expect(history.rows[0]).toMatchObject({
       version: "001",
       name: "bootstrap",
@@ -162,6 +193,10 @@ describeMigration("historial del bootstrap", () => {
     expect(history.rows[3]).toMatchObject({
       version: "004",
       name: "commercial_relations",
+    });
+    expect(history.rows[4]).toMatchObject({
+      version: "005",
+      name: "pipeline_stages",
     });
     for (const row of history.rows) {
       expect(row.checksum).toMatch(/^[a-f0-9]{64}$/);
@@ -362,7 +397,7 @@ describeMigration("historial del bootstrap", () => {
     const history = await pool.query(
       "SELECT count(*)::int AS count FROM public.schema_migrations",
     );
-    expect(history.rows[0].count).toBe(4);
+    expect(history.rows[0].count).toBe(5);
   }, 120_000);
 
   it("exige el admin explícito, mapea legado y audita roles desconocidos", async () => {
@@ -1256,5 +1291,345 @@ describeMigration("historial del bootstrap", () => {
       )
     ).rows;
     expect(afterSecond).toEqual(conflicts);
+  }, 120_000);
+
+  it("005 mapea legado conservando IDs, remapea duplicados y no deshace rename/reorder", async () => {
+    expect((await runMigration()).code).toBe(0);
+    await allowLegacyPipelineStages();
+    await pool.query("DELETE FROM public.oportunidades");
+    await pool.query("DELETE FROM public.pipeline_stages");
+    await pool.query("DELETE FROM public.pipelines");
+
+    const pipelineId = randomUUID();
+    const ids = Object.fromEntries(
+      [
+        "prospeccion",
+        "calificacion",
+        "reunion",
+        "propuesta",
+        "negociacion",
+        "ganado",
+        "ganadoDuplicado",
+        "perdido",
+        "postventa",
+      ].map((key) => [key, randomUUID()]),
+    );
+    await pool.query(
+      "INSERT INTO public.pipelines(id, nombre) VALUES ($1, 'T010 legacy')",
+      [pipelineId],
+    );
+    const legacy = [
+      ["prospeccion", "Prospección", 1, true, false],
+      ["calificacion", "Calificación", 2, false, false],
+      ["reunion", "Reunión/Demostración", 3, false, false],
+      ["propuesta", "Propuesta", 4, false, false],
+      ["negociacion", "Negociación", 5, false, false],
+      ["ganado", "Ganado", 6, false, true],
+      ["perdido", "Perdido", 7, false, true],
+      ["postventa", "Postventa", 8, false, false],
+      ["ganadoDuplicado", "Ganado", 6, true, true],
+    ] as const;
+    for (const [key, nombre, orden, esInicial, esFinal] of legacy) {
+      await pool.query(
+        `INSERT INTO public.pipeline_stages(
+           id, pipeline_id, nombre, orden, es_inicial, es_final, created_at
+         ) VALUES ($1, $2, $3, $4, $5, $6, $7)`,
+        [
+          ids[key],
+          pipelineId,
+          nombre,
+          orden,
+          esInicial,
+          esFinal,
+          key === "ganado"
+            ? new Date("2024-01-01T00:00:00Z")
+            : new Date("2024-02-01T00:00:00Z"),
+        ],
+      );
+    }
+
+    const tenantId = randomUUID();
+    const ownerId = randomUUID();
+    const companyId = randomUUID();
+    const opportunityId = randomUUID();
+    await pool.query(
+      "INSERT INTO public.tenants(id, nombre, subdominio) VALUES ($1, 'T010', $2)",
+      [tenantId, `t010-${tenantId.slice(0, 8)}`],
+    );
+    await pool.query(
+      `INSERT INTO public.users(id, email, password_hash, name, role, tenant_id)
+       VALUES ($1, $2, 'unused', 'T010', 'admin', $3)`,
+      [ownerId, `t010-${ownerId}@test.local`, tenantId],
+    );
+    await pool.query(
+      "INSERT INTO public.companies(id, tenant_id, propietario_id, nombre) VALUES ($1, $2, $3, 'T010')",
+      [companyId, tenantId, ownerId],
+    );
+    await pool.query(
+      `INSERT INTO public.oportunidades(
+         id, nombre, pipeline_id, stage_id, empresa_id, propietario_id,
+         importe, importe_manual, estado_cierre, es_principal
+       ) VALUES ($1, 'T010 duplicate', $2, $3, $4, $5, 500, 500, 'abierto', true)`,
+      [opportunityId, pipelineId, ids.ganadoDuplicado, companyId, ownerId],
+    );
+
+    const migrated = await runMigration();
+    expect(migrated.code, migrated.stderr).toBe(0);
+
+    const stages = (
+      await pool.query(
+        `SELECT id, nombre, key, outcome, orden, activo, es_inicial, es_final
+         FROM public.pipeline_stages WHERE pipeline_id = $1 ORDER BY orden`,
+        [pipelineId],
+      )
+    ).rows;
+    expect(stages.map((row) => row.key)).toEqual([
+      "nuevo",
+      "todo",
+      "contactado",
+      "presentacion",
+      "levantamiento_preventa",
+      "cotizacion",
+      "evaluacion",
+      "cierre",
+      "caido",
+      "postventa",
+      `legacy_cierre_${ids.ganadoDuplicado.replaceAll("-", "").slice(0, 12)}`,
+    ]);
+    expect(stages.map((row) => row.id)).toEqual([
+      ids.prospeccion,
+      expect.any(String),
+      expect.any(String),
+      ids.reunion,
+      ids.calificacion,
+      ids.propuesta,
+      ids.negociacion,
+      ids.ganado,
+      ids.perdido,
+      ids.postventa,
+      ids.ganadoDuplicado,
+    ]);
+    expect(stages.find((row) => row.key === "cierre")).toMatchObject({
+      nombre: "Cierre",
+      outcome: "won",
+      es_final: true,
+      activo: true,
+    });
+    expect(stages.find((row) => row.key === "caido")).toMatchObject({
+      nombre: "Caído",
+      outcome: "lost",
+      es_final: true,
+      activo: true,
+    });
+    expect(stages.at(-1)).toMatchObject({
+      nombre: "Ganado",
+      activo: false,
+      outcome: "won",
+    });
+
+    const mappings = (
+      await pool.query(
+        `SELECT old_stage_id, new_stage_id FROM public.pipeline_stage_migration_map
+         WHERE pipeline_id = $1 AND reason = 'migration_005'`,
+        [pipelineId],
+      )
+    ).rows;
+    expect(mappings).toHaveLength(11);
+    expect(
+      mappings.find((row) => row.old_stage_id === ids.ganadoDuplicado)
+        ?.new_stage_id,
+    ).toBe(ids.ganado);
+    for (const key of [
+      "prospeccion",
+      "calificacion",
+      "reunion",
+      "propuesta",
+      "negociacion",
+      "ganado",
+      "perdido",
+      "postventa",
+    ] as const) {
+      expect(
+        mappings.find((row) => row.old_stage_id === ids[key])?.new_stage_id,
+      ).toBe(ids[key]);
+    }
+
+    expect(
+      (
+        await pool.query(
+          `SELECT stage_id, estado_cierre, probabilidad, es_principal,
+                cerrado_en IS NOT NULL AS cerrado, completado_en IS NOT NULL AS completado,
+                importe
+         FROM public.oportunidades WHERE id = $1`,
+          [opportunityId],
+        )
+      ).rows[0],
+    ).toEqual({
+      stage_id: ids.ganado,
+      estado_cierre: "ganado",
+      probabilidad: 100,
+      es_principal: false,
+      cerrado: true,
+      completado: true,
+      importe: 500,
+    });
+
+    await pool.query(
+      "UPDATE public.pipeline_stages SET nombre = 'Nuevo renombrado', orden = 42 WHERE id = $1",
+      [ids.prospeccion],
+    );
+    await pool.query(
+      "DELETE FROM public.schema_migrations WHERE version = '005'",
+    );
+    expect((await runMigration()).code).toBe(0);
+    expect(
+      (
+        await pool.query(
+          "SELECT nombre, key, outcome, orden FROM public.pipeline_stages WHERE id = $1",
+          [ids.prospeccion],
+        )
+      ).rows[0],
+    ).toEqual({
+      nombre: "Nuevo renombrado",
+      key: "nuevo",
+      outcome: "open",
+      orden: 42,
+    });
+    expect(
+      (
+        await pool.query(
+          "SELECT count(*)::int AS count FROM public.pipeline_stages WHERE pipeline_id = $1",
+          [pipelineId],
+        )
+      ).rows[0].count,
+    ).toBe(11);
+    expect((await runMigration()).code).toBe(0);
+  }, 120_000);
+
+  it("005 crea las nueve etapas canónicas con key/outcome y conserva Postventa sólo si existe", async () => {
+    const migrated = await runMigration();
+    expect(migrated.code, migrated.stderr).toBe(0);
+
+    const stages = await pool.query(
+      `SELECT s.nombre, s.key, s.outcome, s.orden, s.es_inicial, s.es_final,
+              s.probabilidad, s.activo
+       FROM public.pipeline_stages AS s
+       JOIN public.pipelines AS p ON p.id = s.pipeline_id
+       WHERE p.nombre = 'Pipeline Principal'
+       ORDER BY s.orden`,
+    );
+    expect(stages.rows).toEqual([
+      {
+        nombre: "Nuevo",
+        key: "nuevo",
+        outcome: "open",
+        orden: 1,
+        es_inicial: true,
+        es_final: false,
+        probabilidad: 50,
+        activo: true,
+      },
+      {
+        nombre: "ToDo",
+        key: "todo",
+        outcome: "open",
+        orden: 2,
+        es_inicial: false,
+        es_final: false,
+        probabilidad: 50,
+        activo: true,
+      },
+      {
+        nombre: "Contactado",
+        key: "contactado",
+        outcome: "open",
+        orden: 3,
+        es_inicial: false,
+        es_final: false,
+        probabilidad: 50,
+        activo: true,
+      },
+      {
+        nombre: "Presentación",
+        key: "presentacion",
+        outcome: "open",
+        orden: 4,
+        es_inicial: false,
+        es_final: false,
+        probabilidad: 50,
+        activo: true,
+      },
+      {
+        nombre: "Levantamiento/Preventa",
+        key: "levantamiento_preventa",
+        outcome: "open",
+        orden: 5,
+        es_inicial: false,
+        es_final: false,
+        probabilidad: 50,
+        activo: true,
+      },
+      {
+        nombre: "Cotización",
+        key: "cotizacion",
+        outcome: "open",
+        orden: 6,
+        es_inicial: false,
+        es_final: false,
+        probabilidad: 50,
+        activo: true,
+      },
+      {
+        nombre: "Evaluación",
+        key: "evaluacion",
+        outcome: "open",
+        orden: 7,
+        es_inicial: false,
+        es_final: false,
+        probabilidad: 50,
+        activo: true,
+      },
+      {
+        nombre: "Cierre",
+        key: "cierre",
+        outcome: "won",
+        orden: 8,
+        es_inicial: false,
+        es_final: true,
+        probabilidad: 100,
+        activo: true,
+      },
+      {
+        nombre: "Caído",
+        key: "caido",
+        outcome: "lost",
+        orden: 9,
+        es_inicial: false,
+        es_final: true,
+        probabilidad: 0,
+        activo: true,
+      },
+    ]);
+    expect(
+      (
+        await pool.query(
+          "SELECT count(*)::int AS count FROM public.pipeline_stages WHERE key = 'postventa'",
+        )
+      ).rows[0].count,
+    ).toBe(0);
+
+    const historyBefore = await pool.query(
+      "SELECT version, checksum, applied_at FROM public.schema_migrations ORDER BY version",
+    );
+    const second = await runMigration();
+    expect(second.code, second.stderr).toBe(0);
+    expect(second.stdout).toMatch(/sin cambios/i);
+    expect(
+      (
+        await pool.query(
+          "SELECT version, checksum, applied_at FROM public.schema_migrations ORDER BY version",
+        )
+      ).rows,
+    ).toEqual(historyBefore.rows);
   }, 120_000);
 });

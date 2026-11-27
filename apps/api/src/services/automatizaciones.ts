@@ -21,6 +21,7 @@ import {
   resolveVisibilityScope,
 } from "./scope.js";
 import { isAdminRole } from "./roles.js";
+import { transitionOpportunityStage } from "./pipelineStages.js";
 import {
   filterMailingContacts,
   findOperationalResource,
@@ -365,10 +366,9 @@ async function executeAction(
     case "move_stage": {
       const { stageId } = params;
       if (context.oportunidadId && stageId) {
-        await db
-          .update(oportunidades)
-          .set({ stageId, updatedAt: new Date() })
-          .where(eq(oportunidades.id, context.oportunidadId));
+        await transitionOpportunityStage(pool, context.oportunidadId, stageId, {
+          userId: context.userId,
+        });
       }
       break;
     }

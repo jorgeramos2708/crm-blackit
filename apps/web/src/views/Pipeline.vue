@@ -1,16 +1,30 @@
 <template>
   <div class="min-h-screen bg-zinc-50 dark:bg-zinc-900 p-6">
-      <header class="mb-6 flex items-end justify-between flex-wrap gap-3">
+    <header class="mb-6 flex items-end justify-between flex-wrap gap-3">
       <div>
-        <h1 class="text-2xl font-bold tracking-tight text-zinc-900 dark:text-zinc-100">Pipeline</h1>
+        <h1
+          class="text-2xl font-bold tracking-tight text-zinc-900 dark:text-zinc-100"
+        >
+          Pipeline
+        </h1>
       </div>
       <div class="flex items-center gap-3 flex-wrap">
-        <Select v-model="alcance" name="alcance" aria-label="Alcance de oportunidades" @change="fetchData">
+        <Select
+          v-model="alcance"
+          name="alcance"
+          aria-label="Alcance de oportunidades"
+          @change="fetchData"
+        >
           <option value="">Todas</option>
           <option value="mio">Mías</option>
           <option value="equipo">Mi equipo</option>
         </Select>
-        <Select v-model="filtroStage" name="filtroStage" title="Filtrar por etapa" aria-label="Filtrar por etapa">
+        <Select
+          v-model="filtroStage"
+          name="filtroStage"
+          title="Filtrar por etapa"
+          aria-label="Filtrar por etapa"
+        >
           <option value="">Todas las etapas</option>
           <option v-for="s in stages" :key="s.id" :value="s.id">
             {{ s.nombre }}
@@ -36,7 +50,10 @@
         </Btn>
       </div>
     </header>
-    <div class="gap-3 max-md:flex max-md:overflow-x-auto max-md:pb-2 max-md:snap-x md:grid md:grid-cols-3 md:overflow-visible xl:grid-cols-5" data-testid="pipeline-board">
+    <div
+      class="gap-3 max-md:flex max-md:overflow-x-auto max-md:pb-2 max-md:snap-x md:grid md:grid-cols-3 md:overflow-visible xl:grid-cols-5"
+      data-testid="pipeline-board"
+    >
       <div
         v-for="stage in stagesVisibles"
         :key="stage.id"
@@ -54,10 +71,15 @@
             class="w-2 h-2 rounded-full flex-shrink-0"
             :style="{ backgroundColor: getStageColor(stage) }"
           />
-          <h2 class="pipeline-column-name font-semibold text-sm text-zinc-900 dark:text-zinc-100 truncate flex-1">{{ stage.nombre }}</h2>
-          <span class="text-xs font-bold tabular-nums text-zinc-600 dark:text-zinc-400">{{
-            oportunidadesPorStage[stage.id]?.length || 0
-          }}</span>
+          <h2
+            class="pipeline-column-name font-semibold text-sm text-zinc-900 dark:text-zinc-100 truncate flex-1"
+          >
+            {{ stage.nombre }}
+          </h2>
+          <span
+            class="text-xs font-bold tabular-nums text-zinc-600 dark:text-zinc-400"
+            >{{ oportunidadesPorStage[stage.id]?.length || 0 }}</span
+          >
         </div>
         <div
           v-auto-animate
@@ -89,16 +111,25 @@
             @dragend="onDragEnd"
           >
             <div class="flex items-center justify-between mb-1">
-              <div class="font-medium text-xs truncate max-w-xs" :title="opp.nombre">
+              <div
+                class="font-medium text-xs truncate max-w-xs"
+                :title="opp.nombre"
+              >
                 {{ opp.nombre }}
               </div>
               <span class="flex items-center gap-1">
                 <span
                   class="h-2 w-2 rounded-full flex-shrink-0"
-                  :class="SALUD_ESTILO[saludOportunidad(opp, getStage(opp.stageId)?.nombre).nivel]"
+                  :class="
+                    SALUD_ESTILO[
+                      saludOportunidad(opp, getStage(opp.stageId)).nivel
+                    ]
+                  "
                   :title="textoSalud(opp)"
                 />
-                <span class="text-[10px] px-1.5 py-0.5 rounded border border-zinc-200 bg-zinc-200/70 text-zinc-900 dark:border-zinc-600 dark:bg-zinc-700/60 dark:text-zinc-100">
+                <span
+                  class="text-[10px] px-1.5 py-0.5 rounded border border-zinc-200 bg-zinc-200/70 text-zinc-900 dark:border-zinc-600 dark:bg-zinc-700/60 dark:text-zinc-100"
+                >
                   {{ opp.probabilidad ?? 50 }}%
                 </span>
               </span>
@@ -118,12 +149,31 @@
               <Btn
                 v-if="!bloqueada(opp)"
                 variant="icon"
-                :title="esEtapaCerrada(getStage(opp.stageId)) ? 'Cerrar como ganado' : 'Cerrar negocio'"
-                :aria-label="esEtapaCerrada(getStage(opp.stageId)) ? 'Cerrar como ganado' : 'Cerrar negocio'"
-                :class="esEtapaCerrada(getStage(opp.stageId)) ? 'text-green-600' : 'text-blue-600'"
+                :title="
+                  esEtapaCerrada(getStage(opp.stageId))
+                    ? 'Cerrar como ganado'
+                    : 'Cerrar negocio'
+                "
+                :aria-label="
+                  esEtapaCerrada(getStage(opp.stageId))
+                    ? 'Cerrar como ganado'
+                    : 'Cerrar negocio'
+                "
+                :class="
+                  esEtapaCerrada(getStage(opp.stageId))
+                    ? 'text-green-600'
+                    : 'text-blue-600'
+                "
                 @click="abrirCierre(opp)"
               >
-                <Icon :name="esEtapaCerrada(getStage(opp.stageId)) ? 'completar' : 'pipeline'" class="h-4 w-4" />
+                <Icon
+                  :name="
+                    esEtapaCerrada(getStage(opp.stageId))
+                      ? 'completar'
+                      : 'pipeline'
+                  "
+                  class="h-4 w-4"
+                />
               </Btn>
               <select
                 v-if="!bloqueada(opp)"
@@ -168,7 +218,12 @@
       </template>
       <form @submit.prevent="crearOportunidad" class="space-y-4">
         <Field label="Pipeline">
-          <Select v-model="nuevaOportunidad.pipelineId" name="pipelineId" required class="w-full">
+          <Select
+            v-model="nuevaOportunidad.pipelineId"
+            name="pipelineId"
+            required
+            class="w-full"
+          >
             <option value="">Seleccionar pipeline</option>
             <option v-for="p in pipelines" :key="p.id" :value="p.id">
               {{ p.nombre }}
@@ -176,7 +231,12 @@
           </Select>
         </Field>
         <Field label="Etapa">
-          <Select v-model="nuevaOportunidad.stageId" name="stageId" required class="w-full">
+          <Select
+            v-model="nuevaOportunidad.stageId"
+            name="stageId"
+            required
+            class="w-full"
+          >
             <option value="">Seleccionar etapa</option>
             <option v-for="s in stages" :key="s.id" :value="s.id">
               {{ s.nombre }}
@@ -232,10 +292,18 @@
     </Modal>
 
     <!-- Modal Cierre Oportunidad (Ganado/Perdido) -->
-    <Modal :open="showCloseModal" @close="showCloseModal = false" max-width="max-w-md">
+    <Modal
+      :open="showCloseModal"
+      @close="showCloseModal = false"
+      max-width="max-w-md"
+    >
       <template #title>
         <h2 class="text-xl font-bold mb-4">
-          {{ closeTipo === "ganado" ? "Cerrar como Ganado" : "Cerrar como Perdido" }}
+          {{
+            closeTipo === "ganado"
+              ? "Cerrar como Ganado"
+              : "Cerrar como Perdido"
+          }}
         </h2>
       </template>
       <form @submit.prevent="cerrarOportunidad" class="space-y-4">
@@ -281,7 +349,13 @@
             class="flex-1"
             :disabled="savingClose"
             :loading="savingClose"
-            >{{ savingClose ? "Guardando..." : closeTipo === "ganado" ? "Cerrar Ganado" : "Cerrar Perdido" }}</Btn
+            >{{
+              savingClose
+                ? "Guardando..."
+                : closeTipo === "ganado"
+                  ? "Cerrar Ganado"
+                  : "Cerrar Perdido"
+            }}</Btn
           >
         </div>
       </form>
@@ -395,10 +469,12 @@ const nombreNorm = (s) =>
     .replace(/[\u0300-\u036f]/g, "");
 
 const esEtapaCerrada = (stage) =>
-  stage?.esFinal ||
-  ["ganado", "won", "closed", "perdido", "lost", "perdida"].includes(
-    nombreNorm(stage.nombre),
-  );
+  stage?.outcome
+    ? stage.outcome !== "open"
+    : stage?.esFinal ||
+      ["ganado", "won", "closed", "perdido", "lost", "perdida"].includes(
+        nombreNorm(stage?.nombre),
+      );
 
 const bloqueada = (opp) => {
   if (opp.completadoEn) return true;
@@ -410,9 +486,9 @@ const getStage = (stageId) => stages.value.find((s) => s.id === stageId);
 
 const abrirCierre = (opp) => {
   const st = stages.value.find((s) => s.id === opp.stageId);
-  const esGan = ["ganado", "won", "closed"].includes(
-    (st?.nombre || "").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, ""),
-  );
+  const esGan = st?.outcome
+    ? st.outcome === "won"
+    : ["ganado", "won", "closed"].includes(nombreNorm(st?.nombre));
   closeTipo.value = esGan ? "ganado" : "perdido";
   closing.value = opp;
   closeForm.value = {
@@ -433,18 +509,34 @@ const cerrarOportunidad = async () => {
   try {
     const body = {
       estadoCierre: closeTipo.value,
-      motivoGanado: closeTipo.value === "ganado" ? closeForm.value.motivo : null,
-      motivoPerdido: closeTipo.value === "perdido" ? closeForm.value.motivo : null,
+      motivoGanado:
+        closeTipo.value === "ganado" ? closeForm.value.motivo : null,
+      motivoPerdido:
+        closeTipo.value === "perdido" ? closeForm.value.motivo : null,
       probabilidad: closeForm.value.probabilidad,
       importe: closeForm.value.importe ?? closing.value.importe,
       completadoEn: new Date().toISOString(),
     };
+    const outcome = closeTipo.value === "ganado" ? "won" : "lost";
+    const targetStage =
+      stages.value.find(
+        (stage) =>
+          stage.id === closing.value.stageId && stage.outcome === outcome,
+      ) ||
+      stages.value.find(
+        (stage) => stage.outcome === outcome && stage.activo !== false,
+      );
+    if (targetStage) body.stageId = targetStage.id;
     await axios.put(`/api/oportunidades/${closing.value.id}`, body);
     showCloseModal.value = false;
     closing.value = null;
     closeForm.value.motivo = "";
     await fetchData();
-    toast.exito(closeTipo.value === "ganado" ? "Oportunidad ganada" : "Oportunidad perdida");
+    toast.exito(
+      closeTipo.value === "ganado"
+        ? "Oportunidad ganada"
+        : "Oportunidad perdida",
+    );
   } catch (e) {
     toast.error(e.response?.data?.error || "Error al cerrar");
   } finally {
@@ -566,13 +658,14 @@ const moverTeclado = async (opp, stageId) => {
 
 // Texto del punto de salud para tooltip.
 const textoSalud = (opp) => {
-  const { nivel, dias } = saludOportunidad(opp, getStage(opp.stageId)?.nombre);
+  const { nivel, dias } = saludOportunidad(opp, getStage(opp.stageId));
   if (nivel === "riesgo") return `En riesgo: ${dias} días sin movimiento`;
   if (nivel === "alerta") return `${dias} días sin movimiento`;
   return dias === 0 ? "Movimiento hoy" : `Al día (${dias} días)`;
 };
 
-const onDrop = async (stageId) => {  const opp = draggedOportunidad.value;
+const onDrop = async (stageId) => {
+  const opp = draggedOportunidad.value;
   draggedOportunidad.value = null;
   dropTarget.value = null;
   if (!opp || opp.stageId === stageId) return;
@@ -587,7 +680,10 @@ const onDrop = async (stageId) => {  const opp = draggedOportunidad.value;
       .normalize("NFD")
       .replace(/[\u0300-\u036f]/g, "");
     const body = { stageId };
-    if (opp.completadoEn && !["ganado", "won", "closed"].includes(name)) {
+    const remainsWon = st?.outcome
+      ? st.outcome === "won"
+      : ["ganado", "won", "closed"].includes(name);
+    if (opp.completadoEn && !remainsWon) {
       body.completadoEn = null;
     }
     await axios.put(`/api/oportunidades/${opp.id}`, body);

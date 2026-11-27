@@ -13,7 +13,8 @@ function readWeb(rel: string): string {
 }
 
 function extractApiRoutes(src: string): string[] {
-  const re = /app\.(get|post|put|patch|delete)\(\s*\n?\s*["']([^"']+)["']/g;
+  const re =
+    /app\.(get|post|put|patch|delete)(?:<[^>]+>)?\(\s*\n?\s*["']([^"']+)["']/g;
   const routes: string[] = [];
   let m: RegExpExecArray | null;
   while ((m = re.exec(src))) routes.push(`${m[1].toUpperCase()} ${m[2]}`);

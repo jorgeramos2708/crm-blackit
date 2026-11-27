@@ -18,7 +18,7 @@ import { estadoToasts } from "../utils/toast";
 const mockedGet = axios.get as unknown as ReturnType<typeof vi.fn>;
 const mockedPut = axios.put as unknown as ReturnType<typeof vi.fn>;
 
-const stages = [
+const stages: any[] = [
   { id: "s1", nombre: "Nueva", color: "#3b82f6", orden: 1 },
   { id: "s2", nombre: "Calificada", color: "#8b5cf6", orden: 2 },
 ];
@@ -190,6 +190,43 @@ describe("Pipeline drag & drop", () => {
     await columns[1].trigger("drop", { dataTransfer });
     await flushPromises();
     expect(mockedPut).not.toHaveBeenCalled();
+    w.unmount();
+  });
+
+  it("bloquea por outcome aunque los nombres estén invertidos", async () => {
+    stages.splice(
+      0,
+      stages.length,
+      {
+        id: "s1",
+        nombre: "Ganado",
+        key: "nuevo",
+        outcome: "open",
+        color: "#3b82f6",
+        orden: 1,
+      },
+      {
+        id: "s2",
+        nombre: "Nuevo",
+        key: "cierre",
+        outcome: "won",
+        color: "#22c55e",
+        orden: 2,
+      },
+    );
+    mockApi();
+    const w = mount(Pipeline, {
+      global: {
+        stubs: {
+          RouterLink: { template: "<a><slot /></a>" },
+          "auto-animate": true,
+        },
+      },
+      attachTo: document.body,
+    });
+    await flushPromises();
+    expect(w.findAll('[draggable="true"]')[0].text()).toContain("Acme");
+    expect(w.findAll('[draggable="false"]')[0].text()).toContain("Globex");
     w.unmount();
   });
 });

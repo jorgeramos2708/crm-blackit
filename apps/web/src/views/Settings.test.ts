@@ -87,7 +87,10 @@ let users: any[];
 function mockApi() {
   mockedGet.mockImplementation((url: string) => {
     if (url === "/api/users") return Promise.resolve({ data: users });
-    if (["/api/api-tokens", "/api/equipos"].includes(url)) {
+    if (["/api/api-tokens", "/api/equipos", "/api/pipelines"].includes(url)) {
+      return Promise.resolve({ data: [] });
+    }
+    if (url.startsWith("/api/pipeline-stages?")) {
       return Promise.resolve({ data: [] });
     }
     if (url === "/api/webhooks") {
@@ -285,6 +288,30 @@ describe("Settings / Usuarios", () => {
         false,
       );
       expect(mockedGet).not.toHaveBeenCalledWith("/api/users");
+    },
+  );
+
+  it.each(["admin", "superadmin"])(
+    "%s ve la configuración de pipelines y etapas",
+    async (role) => {
+      const wrapper = await mountSettings({ ...root, role });
+      expect(wrapper.find('[data-testid="settings-pipelines"]').exists()).toBe(
+        true,
+      );
+    },
+  );
+
+  it.each(["gerencial", "ventas", "admon"])(
+    "%s no ve ni consulta la configuración de pipelines",
+    async (role) => {
+      const wrapper = await mountSettings({ ...root, role });
+      expect(wrapper.find('[data-testid="settings-pipelines"]').exists()).toBe(
+        false,
+      );
+      expect(mockedGet).not.toHaveBeenCalledWith("/api/pipelines");
+      expect(mockedGet).not.toHaveBeenCalledWith(
+        expect.stringContaining("includeInactive=1"),
+      );
     },
   );
 });

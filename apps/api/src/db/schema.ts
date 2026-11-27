@@ -13,7 +13,7 @@ import {
   numeric,
   type AnyPgColumn,
 } from "drizzle-orm/pg-core";
-import { relations } from "drizzle-orm";
+import { relations, sql } from "drizzle-orm";
 
 export const tenants = pgTable(
   "tenants",
@@ -106,6 +106,11 @@ export const pipelineStages = pgTable("pipeline_stages", {
     .notNull()
     .references(() => pipelines.id, { onDelete: "cascade" }),
   nombre: varchar("nombre", { length: 50 }).notNull(),
+  key: varchar("key", { length: 80 })
+    .notNull()
+    .default(sql`('etapa_' || substr(md5(gen_random_uuid()::text), 1, 24))`),
+  outcome: varchar("outcome", { length: 10 }).notNull().default("open"),
+  activo: boolean("activo").notNull().default(true),
   color: varchar("color", { length: 7 }).default("#3b82f6"),
   orden: integer("orden").notNull().default(0),
   esInicial: boolean("es_inicial").notNull().default(false),
@@ -118,6 +123,29 @@ export const pipelineStages = pgTable("pipeline_stages", {
     .defaultNow()
     .notNull(),
 });
+
+export const pipelineStageMigrationMap = pgTable(
+  "pipeline_stage_migration_map",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    pipelineId: uuid("pipeline_id").notNull(),
+    oldStageId: uuid("old_stage_id").notNull(),
+    newStageId: uuid("new_stage_id").notNull(),
+    oldName: varchar("old_name", { length: 100 }).notNull(),
+    newKey: varchar("new_key", { length: 80 }).notNull(),
+    reason: varchar("reason", { length: 40 })
+      .notNull()
+      .default("migration_005"),
+    mappedAt: timestamp("mapped_at", { withTimezone: true })
+      .defaultNow()
+      .notNull(),
+  },
+  (table) => ({
+    oldReasonIdx: uniqueIndex(
+      "pipeline_stage_migration_map_old_reason_unique",
+    ).on(table.oldStageId, table.reason),
+  }),
+);
 
 export const oportunidades = pgTable(
   "oportunidades",

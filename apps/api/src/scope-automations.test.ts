@@ -94,7 +94,7 @@ beforeEach(async () => {
     `${tag}-pipeline`,
   ]);
   await pool.query(
-    "INSERT INTO pipeline_stages(id, pipeline_id, nombre) VALUES ($1, $2, 'Nuevo'), ($3, $2, 'Otra')",
+    "INSERT INTO pipeline_stages(id, pipeline_id, nombre, orden) VALUES ($1, $2, 'Nuevo', 1), ($3, $2, 'Otra', 2)",
     [stageId, pipelineId, otherPipelineStageId],
   );
   for (const [id, owner, label] of [

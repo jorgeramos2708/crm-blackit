@@ -65,6 +65,15 @@ import {
 } from "../services/auth.js";
 import { authMiddleware, requireRole } from "../middleware/auth.js";
 import {
+  createPipelineStage,
+  deletePipelineStage,
+  listPipelineStages,
+  PipelineStageError,
+  reorderPipelineStages,
+  transitionOpportunityStage,
+  updatePipelineStage,
+} from "../services/pipelineStages.js";
+import {
   processAutomatizaciones,
   renderTemplate,
   sendEmail,
@@ -376,10 +385,22 @@ interface CreatePipelineBody {
 interface CreatePipelineStageBody {
   pipelineId: string;
   nombre: string;
+  key?: string;
+  outcome?: "open" | "won" | "lost";
   color?: string;
   orden?: number;
   esInicial?: boolean;
-  esFinal?: boolean;
+  probabilidad?: number;
+  activo?: boolean;
+}
+
+function sendPipelineStageError(res: FastifyReply, error: unknown) {
+  if (error instanceof PipelineStageError) {
+    return res
+      .code(error.status)
+      .send({ error: error.message, code: error.code });
+  }
+  throw error;
 }
 
 interface CreateAutomatizacionBody {
@@ -3039,8 +3060,58 @@ export async function registerAuthRoutes(app: FastifyInstance) {
       },
     );
 
-    app.get("/api/pipeline-stages", async () =>
-      db.select().from(pipelineStages).orderBy(pipelineStages.orden),
+    app.put<{ Params: PipelineParams }>(
+      "/api/pipelines/:id",
+      { preHandler: requireRole("admin") },
+      async (req: FastifyRequest<{ Params: PipelineParams }>, res) => {
+        const body = req.body as {
+          nombre?: string;
+          descripcion?: string | null;
+          activo?: boolean;
+        };
+        const changes: Record<string, unknown> = {};
+        if (body.nombre !== undefined) {
+          const nombre = String(body.nombre).trim();
+          if (!nombre || nombre.length > 100) {
+            return res.code(400).send({ error: "Nombre de pipeline inválido" });
+          }
+          changes.nombre = nombre;
+        }
+        if (body.descripcion !== undefined) {
+          changes.descripcion = body.descripcion;
+        }
+        if (body.activo !== undefined) changes.activo = body.activo === true;
+        const [pipeline] = await db
+          .update(pipelines)
+          .set(changes)
+          .where(eq(pipelines.id, req.params.id))
+          .returning();
+        if (!pipeline) return res.code(404).send({ error: "No encontrado" });
+        return pipeline;
+      },
+    );
+
+    app.get(
+      "/api/pipeline-stages",
+      async (
+        req: FastifyRequest<{
+          Querystring: { pipelineId?: string; includeInactive?: string };
+        }>,
+        res,
+      ) => {
+        const includeInactive = ["1", "true", "yes"].includes(
+          String(req.query.includeInactive || "").toLowerCase(),
+        );
+        if (includeInactive && !esAdminReq(req)) {
+          return res
+            .code(403)
+            .send({ error: "Sin permisos", code: "FORBIDDEN" });
+        }
+        return listPipelineStages({
+          pipelineId: req.query.pipelineId,
+          includeInactive,
+        });
+      },
     );
     app.get(
       "/api/pipeline-stages/:id",
@@ -3058,11 +3129,60 @@ export async function registerAuthRoutes(app: FastifyInstance) {
       "/api/pipeline-stages",
       { preHandler: requireRole("admin") },
       async (req, res) => {
-        const [stage] = await db
-          .insert(pipelineStages)
-          .values(req.body as any)
-          .returning();
-        return res.code(201).send(stage);
+        try {
+          const stage = await createPipelineStage(
+            req.body as CreatePipelineStageBody,
+          );
+          return res.code(201).send(stage);
+        } catch (error) {
+          return sendPipelineStageError(res, error);
+        }
+      },
+    );
+    app.put<{ Params: PipelineStageParams }>(
+      "/api/pipeline-stages/:id",
+      { preHandler: requireRole("admin") },
+      async (req: FastifyRequest<{ Params: PipelineStageParams }>, res) => {
+        try {
+          return await updatePipelineStage(req.params.id, {
+            ...(req.body as Record<string, unknown>),
+            userId: req.user!.id,
+          });
+        } catch (error) {
+          return sendPipelineStageError(res, error);
+        }
+      },
+    );
+    app.delete<{ Params: PipelineStageParams }>(
+      "/api/pipeline-stages/:id",
+      { preHandler: requireRole("admin") },
+      async (req: FastifyRequest<{ Params: PipelineStageParams }>, res) => {
+        try {
+          const body = (req.body || {}) as {
+            reassignStageId?: string;
+          };
+          return await deletePipelineStage(req.params.id, {
+            ...body,
+            userId: req.user!.id,
+          });
+        } catch (error) {
+          return sendPipelineStageError(res, error);
+        }
+      },
+    );
+    app.put<{ Params: PipelineParams }>(
+      "/api/pipelines/:id/stages/reorder",
+      { preHandler: requireRole("admin") },
+      async (req: FastifyRequest<{ Params: PipelineParams }>, res) => {
+        try {
+          const body = req.body as { stageIds?: string[] };
+          return await reorderPipelineStages(
+            req.params.id,
+            body.stageIds || [],
+          );
+        } catch (error) {
+          return sendPipelineStageError(res, error);
+        }
       },
     );
 
@@ -3208,6 +3328,7 @@ export async function registerAuthRoutes(app: FastifyInstance) {
         }
       }
       // Validar que stageId pertenece al pipelineId
+      let createStage: typeof pipelineStages.$inferSelect | undefined;
       if (body.pipelineId && body.stageId) {
         const [stage] = await db
           .select()
@@ -3224,6 +3345,13 @@ export async function registerAuthRoutes(app: FastifyInstance) {
             error: "La etapa no pertenece al pipeline especificado",
           });
         }
+        if (!stage.activo) {
+          return res.code(400).send({
+            error: "La etapa está inactiva",
+            code: "STAGE_INACTIVE",
+          });
+        }
+        createStage = stage;
       }
       let propietarioId = req.user!.id;
       if (isAuthScopeV2Enabled()) {
@@ -3257,7 +3385,31 @@ export async function registerAuthRoutes(app: FastifyInstance) {
             fechaCierreEstimada: body.fechaCierreEstimada
               ? new Date(body.fechaCierreEstimada)
               : undefined,
-            probabilidad: body.probabilidad ?? 50,
+            probabilidad:
+              body.probabilidad ??
+              (createStage?.outcome === "won"
+                ? 100
+                : createStage?.outcome === "lost"
+                  ? 0
+                  : (createStage?.probabilidad ?? 50)),
+            estadoCierre:
+              createStage?.outcome === "won"
+                ? "ganado"
+                : createStage?.outcome === "lost"
+                  ? "perdido"
+                  : "abierto",
+            esPrincipal:
+              createStage?.outcome && createStage.outcome !== "open"
+                ? false
+                : (body.esPrincipal ?? true),
+            cerradoEn:
+              createStage?.outcome && createStage.outcome !== "open"
+                ? new Date()
+                : null,
+            completadoEn:
+              createStage?.outcome && createStage.outcome !== "open"
+                ? new Date()
+                : null,
           })
           .returning();
       } catch (err: any) {
@@ -3430,15 +3582,17 @@ export async function registerAuthRoutes(app: FastifyInstance) {
           }
         }
 
-        // Validar stageId pertenece al pipelineId si se está cambiando
+        let targetStage: typeof pipelineStages.$inferSelect | undefined;
+        let transitionResult:
+          Awaited<ReturnType<typeof transitionOpportunityStage>> | undefined;
         const targetPipelineId = body.pipelineId ?? oldOpp.pipelineId;
-        if (body.stageId && body.stageId !== oldOpp.stageId) {
+        if (body.stageId !== undefined || body.pipelineId !== undefined) {
           const [stage] = await db
             .select()
             .from(pipelineStages)
             .where(
               and(
-                eq(pipelineStages.id, body.stageId),
+                eq(pipelineStages.id, body.stageId || oldOpp.stageId),
                 eq(pipelineStages.pipelineId, targetPipelineId),
               ),
             )
@@ -3446,6 +3600,71 @@ export async function registerAuthRoutes(app: FastifyInstance) {
           if (!stage) {
             return res.code(400).send({
               error: "La etapa no pertenece al pipeline de la oportunidad",
+              code: "STAGE_PIPELINE_CONFLICT",
+            });
+          }
+          if (!stage.activo) {
+            return res.code(400).send({
+              error: "La etapa está inactiva",
+              code: "STAGE_INACTIVE",
+            });
+          }
+          targetStage = stage;
+        }
+
+        if (body.estadoCierre && !targetStage) {
+          const outcome =
+            body.estadoCierre === "ganado"
+              ? "won"
+              : body.estadoCierre === "perdido"
+                ? "lost"
+                : "open";
+          if (outcome === "open") {
+            const [stage] = await db
+              .select()
+              .from(pipelineStages)
+              .where(eq(pipelineStages.id, oldOpp.stageId))
+              .limit(1);
+            if (!stage || stage.outcome !== "open" || !stage.activo) {
+              return res.code(400).send({
+                error: "Reabrir requiere una etapa open activa",
+                code: "STAGE_REQUIRED",
+              });
+            }
+            targetStage = stage;
+          } else {
+            const candidates = await db
+              .select()
+              .from(pipelineStages)
+              .where(
+                and(
+                  eq(pipelineStages.pipelineId, targetPipelineId),
+                  eq(pipelineStages.outcome, outcome),
+                  eq(pipelineStages.activo, true),
+                ),
+              )
+              .orderBy(pipelineStages.orden);
+            if (candidates.length !== 1) {
+              return res.code(400).send({
+                error:
+                  "Envía stageId para elegir una etapa de cierre sin ambigüedad",
+                code: "OUTCOME_AMBIGUOUS",
+              });
+            }
+            targetStage = candidates[0];
+          }
+        }
+        if (body.estadoCierre && targetStage) {
+          const expected =
+            targetStage.outcome === "won"
+              ? "ganado"
+              : targetStage.outcome === "lost"
+                ? "perdido"
+                : "abierto";
+          if (expected !== body.estadoCierre) {
+            return res.code(400).send({
+              error: "estadoCierre contradice el outcome de la etapa",
+              code: "OUTCOME_CONFLICT",
             });
           }
         }
@@ -3487,41 +3706,70 @@ export async function registerAuthRoutes(app: FastifyInstance) {
             body.completadoEn === null ? null : new Date(body.completadoEn);
         }
 
-        // Manejar cierre ganado/perdido
-        if (body.estadoCierre && body.estadoCierre !== oldOpp.estadoCierre) {
+        if (
+          targetStage &&
+          (body.stageId !== undefined ||
+            body.pipelineId !== undefined ||
+            body.estadoCierre !== undefined)
+        ) {
+          const nextPrincipal = body.esPrincipal ?? oldOpp.esPrincipal;
           if (
-            body.estadoCierre === "ganado" ||
-            body.estadoCierre === "perdido"
+            nextPrincipal &&
+            targetStage.outcome === "open" &&
+            targetEmpresaId
           ) {
-            updateData.estadoCierre = body.estadoCierre;
-            updateData.cerradoEn = new Date();
-            if (body.estadoCierre === "ganado") {
-              updateData.motivoGanado = body.motivoGanado ?? null;
-              updateData.probabilidad = 100;
-            } else {
-              updateData.motivoPerdido = body.motivoPerdido ?? null;
-              updateData.probabilidad = 0;
+            const [principal] = await db
+              .select({ id: oportunidades.id })
+              .from(oportunidades)
+              .where(
+                and(
+                  eq(oportunidades.empresaId, targetEmpresaId),
+                  eq(oportunidades.pipelineId, targetStage.pipelineId),
+                  eq(oportunidades.esPrincipal, true),
+                  ne(oportunidades.id, oldOpp.id),
+                  or(
+                    eq(oportunidades.estadoCierre, "abierto"),
+                    sql`${oportunidades.estadoCierre} IS NULL`,
+                  ),
+                ),
+              )
+              .limit(1);
+            if (principal) {
+              return res.code(409).send({
+                error:
+                  "Ya existe una oportunidad principal abierta para esta empresa y pipeline",
+                code: "PRINCIPAL_CONFLICT",
+              });
             }
-            updateData.completadoEn = new Date();
-          } else if (body.estadoCierre === "abierto") {
-            updateData.estadoCierre = "abierto";
-            updateData.motivoGanado = null;
-            updateData.motivoPerdido = null;
-            updateData.cerradoEn = null;
-            updateData.completadoEn = null;
           }
-        }
-
-        // Si cambia stageId, actualizar probabilidad desde la nueva etapa
-        if (body.stageId && body.stageId !== oldOpp.stageId) {
-          const [newStage] = await db
-            .select()
-            .from(pipelineStages)
-            .where(eq(pipelineStages.id, body.stageId))
-            .limit(1);
-          if (newStage) {
-            updateData.probabilidad = newStage.probabilidad ?? 50;
+          try {
+            transitionResult = await transitionOpportunityStage(
+              pool,
+              oldOpp.id,
+              targetStage.id,
+              {
+                userId: req.user!.id,
+                targetPipelineId,
+                motivoGanado: body.motivoGanado,
+                motivoPerdido: body.motivoPerdido,
+              },
+            );
+          } catch (error) {
+            return sendPipelineStageError(res, error);
           }
+          for (const field of [
+            "pipelineId",
+            "stageId",
+            "estadoCierre",
+            "probabilidad",
+            "cerradoEn",
+            "completadoEn",
+            "motivoGanado",
+            "motivoPerdido",
+          ]) {
+            delete updateData[field];
+          }
+          if (targetStage.outcome !== "open") delete updateData.esPrincipal;
         }
 
         if (body.fechaCierreEstimada) {
@@ -3571,32 +3819,17 @@ export async function registerAuthRoutes(app: FastifyInstance) {
         }).catch(() => {});
 
         // Trigger automatizaciones if stage changed
-        if (body.stageId && body.stageId !== oldOpp.stageId) {
-          const [newStage] = await db
-            .select()
-            .from(pipelineStages)
-            .where(eq(pipelineStages.id, body.stageId))
-            .limit(1);
-          const [oldStage] = await db
-            .select()
-            .from(pipelineStages)
-            .where(eq(pipelineStages.id, oldOpp.stageId))
-            .limit(1);
+        if (transitionResult?.changed) {
+          const { newStage, oldStage } = transitionResult;
           await processAutomatizaciones({
             evento: "stage_changed",
             oportunidadId: opp.id,
-            stageId: body.stageId,
+            stageId: opp.stageId,
             oldStageId: oldOpp.stageId,
-            stage: {
-              nombre: newStage?.nombre,
-              color: newStage?.color,
-              esFinal: newStage?.esFinal,
-            },
-            oldStage: {
-              nombre: oldStage?.nombre,
-              color: oldStage?.color,
-              esFinal: oldStage?.esFinal,
-            },
+            stageKey: newStage.key,
+            stageOutcome: newStage.outcome,
+            stage: newStage,
+            oldStage,
             userId: req.user?.id,
             tenantId: req.tenantId || "",
             pipelineId: opp.pipelineId,
@@ -3607,18 +3840,26 @@ export async function registerAuthRoutes(app: FastifyInstance) {
             id: opp.id,
             nombre: opp.nombre,
             oldStageId: oldOpp.stageId,
-            stageId: body.stageId,
-            stage: newStage?.nombre,
+            stageId: opp.stageId,
+            stage: newStage.nombre,
+            stageKey: newStage.key,
+            stageOutcome: newStage.outcome,
             importe: opp.importe,
           }).catch(() => {});
         }
 
         // Trigger automatizaciones si se cerró ganado/perdido
-        if (body.estadoCierre && body.estadoCierre !== oldOpp.estadoCierre) {
+        if (
+          opp.estadoCierre !== oldOpp.estadoCierre &&
+          ["ganado", "perdido"].includes(opp.estadoCierre || "")
+        ) {
           await processAutomatizaciones({
             evento: "oportunidad_cerrada",
             oportunidadId: opp.id,
             estadoCierre: opp.estadoCierre,
+            stageKey: transitionResult?.newStage.key,
+            stageOutcome: transitionResult?.newStage.outcome,
+            stage: transitionResult?.newStage,
             motivoGanado: opp.motivoGanado,
             motivoPerdido: opp.motivoPerdido,
             userId: req.user?.id,
@@ -3850,23 +4091,13 @@ export async function registerAuthRoutes(app: FastifyInstance) {
                 if (!payload?.stageId) {
                   throw new Error("payload.stageId requerido");
                 }
-                const opp = await duenoDe(id);
-                const [stage] = await db
-                  .select({
-                    id: pipelineStages.id,
-                    pipelineId: pipelineStages.pipelineId,
-                  })
-                  .from(pipelineStages)
-                  .where(eq(pipelineStages.id, String(payload.stageId)))
-                  .limit(1);
-                if (!stage) throw new Error("stageId inexistente");
-                if (stage.pipelineId !== opp.pipelineId) {
-                  throw new Error("La etapa no pertenece al pipeline");
-                }
-                await db
-                  .update(oportunidades)
-                  .set({ stageId: payload.stageId })
-                  .where(scopedId(id));
+                await duenoDe(id);
+                await transitionOpportunityStage(
+                  pool,
+                  id,
+                  String(payload.stageId),
+                  { userId: req.user!.id },
+                );
                 break;
               }
               case "add_to_sequence":

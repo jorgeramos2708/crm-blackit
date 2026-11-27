@@ -17,6 +17,7 @@
     "DELETE /api/microsoft/disconnect",
     "DELETE /api/microsoft/subscriptions/:id",
     "DELETE /api/oportunidades/:id",
+    "DELETE /api/pipeline-stages/:id",
     "DELETE /api/presupuestos/:id",
     "DELETE /api/productos/:id",
     "DELETE /api/reportes/schedule/:id",
@@ -176,6 +177,9 @@
     "PUT /api/google/config",
     "PUT /api/microsoft/config",
     "PUT /api/oportunidades/:id",
+    "PUT /api/pipeline-stages/:id",
+    "PUT /api/pipelines/:id",
+    "PUT /api/pipelines/:id/stages/reorder",
     "PUT /api/presupuestos/:id",
     "PUT /api/productos/:id",
     "PUT /api/reportes/schedule/:id",
@@ -184,7 +188,7 @@
     "PUT /api/users/:id",
     "PUT /api/users/:id/permisos"
   ],
-  "routeCount": 183,
+  "routeCount": 187,
   "schema": {
     "tenants": {
       "exportName": "tenants",
@@ -242,6 +246,9 @@
         "id",
         "pipelineId",
         "nombre",
+        "key",
+        "outcome",
+        "activo",
         "color",
         "orden",
         "esInicial",
@@ -249,6 +256,19 @@
         "probabilidad",
         "createdAt",
         "updatedAt"
+      ]
+    },
+    "pipeline_stage_migration_map": {
+      "exportName": "pipelineStageMigrationMap",
+      "columns": [
+        "id",
+        "pipelineId",
+        "oldStageId",
+        "newStageId",
+        "oldName",
+        "newKey",
+        "reason",
+        "mappedAt"
       ]
     },
     "oportunidades": {

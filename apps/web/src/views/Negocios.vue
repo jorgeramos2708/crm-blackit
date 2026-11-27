@@ -444,7 +444,9 @@ const normNombre = (s) =>
 
 const esGanado = (o) => {
   const st = stages.value.find((s) => s.id === o.stageId);
-  return ["ganado", "won", "closed"].includes(normNombre(st?.nombre));
+  return st?.outcome
+    ? st.outcome === "won"
+    : ["ganado", "won", "closed"].includes(normNombre(st?.nombre));
 };
 
 const fetchNegocios = async () => {
@@ -469,9 +471,9 @@ const cambiarEtapa = async (o, stage) => {
   try {
     const body = { stageId: stage };
     const st = stages.value.find((s) => s.id === stage);
-    const fueraGanado = !["ganado", "won", "closed"].includes(
-      normNombre(st?.nombre),
-    );
+    const fueraGanado = st?.outcome
+      ? st.outcome !== "won"
+      : !["ganado", "won", "closed"].includes(normNombre(st?.nombre));
     if (fueraGanado && o.completadoEn) body.completadoEn = null;
     await axios.put(`/api/oportunidades/${o.id}`, body);
     await fetchNegocios();
@@ -518,9 +520,9 @@ const reabrir = async (o) => {
 
 const abrirCierre = (o) => {
   const st = stages.value.find((s) => s.id === o.stageId);
-  const esGan = ["ganado", "won", "closed"].includes(
-    (st?.nombre || "").toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, ""),
-  );
+  const esGan = st?.outcome
+    ? st.outcome === "won"
+    : ["ganado", "won", "closed"].includes(normNombre(st?.nombre));
   closeTipo.value = esGan ? "ganado" : "perdido";
   closing.value = o;
   closeForm.value = {
@@ -539,17 +541,21 @@ const cerrarNegocio = async () => {
   if (!closing.value) return;
   savingClose.value = true;
   try {
-    // Mueve a la etapa de cierre correspondiente si existe.
-    const norm = (s) =>
-      (s || "")
-        .toLowerCase()
-        .normalize("NFD")
-        .replace(/[\u0300-\u036f]/g, "");
-    const etapaCierre = stages.value.find((s) =>
-      closeTipo.value === "ganado"
-        ? ["ganado", "won", "closed"].includes(norm(s.nombre))
-        : ["perdido", "lost", "perdida"].includes(norm(s.nombre)),
-    );
+    // Mueve por outcome; el nombre sólo es fallback para datos anteriores a 005.
+    const outcome = closeTipo.value === "ganado" ? "won" : "lost";
+    const etapaCierre =
+      stages.value.find(
+        (stage) =>
+          stage.id === closing.value.stageId && stage.outcome === outcome,
+      ) ||
+      stages.value.find(
+        (stage) => stage.outcome === outcome && stage.activo !== false,
+      ) ||
+      stages.value.find((s) =>
+        closeTipo.value === "ganado"
+          ? ["ganado", "won", "closed"].includes(normNombre(s.nombre))
+          : ["perdido", "lost", "perdida"].includes(normNombre(s.nombre)),
+      );
     const body = {
       estadoCierre: closeTipo.value,
       motivoGanado:

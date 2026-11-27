@@ -8,6 +8,13 @@ import {
   backfillCommercialRelationsBatch,
   COMMERCIAL_RELATIONS_EXPAND_SQL,
 } from "./migrations/commercialRelations.js";
+import {
+  CANONICAL_PIPELINE_STAGES,
+  contractPipelineStages,
+  migratePipelineStagesBatch,
+  PIPELINE_STAGES_CONTRACT_SQL,
+  PIPELINE_STAGES_EXPAND_SQL,
+} from "./migrations/pipelineStages.js";
 
 const pool = new pg.Pool({
   connectionString:
@@ -3009,6 +3016,14 @@ const MIGRATIONS: Migration[] = [
     name: "commercial_relations",
     sql: COMMERCIAL_RELATIONS_EXPAND_SQL,
     batchApply: backfillCommercialRelationsBatch,
+  },
+  {
+    version: "005",
+    name: "pipeline_stages",
+    sql: PIPELINE_STAGES_EXPAND_SQL,
+    batchApply: migratePipelineStagesBatch,
+    afterBatches: contractPipelineStages,
+    checksumSource: `${PIPELINE_STAGES_CONTRACT_SQL}\n${JSON.stringify(CANONICAL_PIPELINE_STAGES)}`,
   },
 ];
 const MIGRATION_LOCK_KEY = 1937077377;

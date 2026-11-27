@@ -187,6 +187,38 @@
 
     <div v-if="isFullAdmin" class="panel-flat mb-3 overflow-hidden">
       <button
+        @click="acordeon = acordeon === 'pipelines' ? '' : 'pipelines'"
+        class="flex w-full items-center gap-3 p-5 text-left"
+      >
+        <Icon name="pipeline" class="h-5 w-5 text-zinc-500" />
+        <span class="flex-1">
+          <span class="block font-semibold">Pipelines y etapas</span>
+          <span class="block text-xs text-zinc-500">
+            Alta, edición, orden y desactivación con reasignación
+          </span>
+        </span>
+        <svg
+          class="h-4 w-4 text-zinc-400 transition-transform"
+          :class="acordeon === 'pipelines' ? '' : '-rotate-90'"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="2"
+          viewBox="0 0 24 24"
+        >
+          <path
+            stroke-linecap="round"
+            stroke-linejoin="round"
+            d="M19 9l-7 7-7-7"
+          />
+        </svg>
+      </button>
+      <div v-show="acordeon === 'pipelines'" class="px-5 pb-5">
+        <SettingsPipelines />
+      </div>
+    </div>
+
+    <div v-if="isFullAdmin" class="panel-flat mb-3 overflow-hidden">
+      <button
         @click="acordeon = acordeon === 'marca' ? '' : 'marca'"
         class="flex w-full items-center gap-3 p-5 text-left"
       >
@@ -960,6 +992,7 @@ import Field from "../components/Field.vue";
 import Input from "../components/Input.vue";
 import Select from "../components/Select.vue";
 import SettingsUsers from "../components/settings/SettingsUsers.vue";
+import SettingsPipelines from "../components/settings/SettingsPipelines.vue";
 import {
   canManageUsers as roleCanManageUsers,
   isFullAdmin as roleIsFullAdmin,

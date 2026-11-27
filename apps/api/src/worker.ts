@@ -30,6 +30,10 @@ import {
 } from "./services/jobProcessors.js";
 import { ReportSchedulerService } from "./services/reportScheduler.js";
 import { shouldRunLegacyWorkerLoops } from "./services/workerPolicy.js";
+import {
+  isOpportunityStalled,
+  stageInactivityThreshold,
+} from "./services/stageHealth.js";
 import os from "os";
 
 const STREAM = "graph:notifications";
@@ -258,33 +262,6 @@ async function startBullWorkers() {
 const CLEANUP_INTERVAL_MS = 24 * 60 * 60 * 1000;
 const STALLED_INTERVAL_MS = 60 * 60 * 1000; // revisión horaria de tratos quietos
 
-// Umbrales por categoría de etapa. Espejo de apps/web/src/utils/salud.js:
-// temprana 3d (Prospección, Calificación), media 7d (Reunión, Propuesta),
-// tardía 15d (Negociación, Postventa). Finales exentas (null).
-function umbralEtapa(nombre: string | null | undefined): number | null {
-  const n = (nombre || "")
-    .toLowerCase()
-    .normalize("NFD")
-    .replace(/[\u0300-\u036f]/g, "");
-  if (["ganado", "won", "closed", "perdido", "lost", "perdida"].includes(n)) {
-    return null;
-  }
-  if (["prospeccion", "calificacion"].includes(n)) return 3;
-  if (
-    [
-      "reunion",
-      "reunion/demostracion",
-      "demostracion",
-      "demo",
-      "propuesta",
-    ].includes(n)
-  ) {
-    return 7;
-  }
-  if (["negociacion", "postventa", "post-venta"].includes(n)) return 15;
-  return 7;
-}
-
 async function stalledLoop() {
   while (running) {
     try {
@@ -294,9 +271,14 @@ async function stalledLoop() {
           nombre: oportunidades.nombre,
           importe: oportunidades.importe,
           updatedAt: oportunidades.updatedAt,
+          estadoCierre: oportunidades.estadoCierre,
+          completadoEn: oportunidades.completadoEn,
           propietarioId: oportunidades.propietarioId,
           stageId: oportunidades.stageId,
           stageNombre: pipelineStages.nombre,
+          stageKey: pipelineStages.key,
+          stageOutcome: pipelineStages.outcome,
+          stageActivo: pipelineStages.activo,
         })
         .from(oportunidades)
         .leftJoin(pipelineStages, eq(oportunidades.stageId, pipelineStages.id))
@@ -305,13 +287,29 @@ async function stalledLoop() {
       let alertadas = 0;
       for (const o of abiertas) {
         try {
-          const umbral = umbralEtapa(o.stageNombre);
-          if (umbral == null) continue;
+          const stage = {
+            key: o.stageKey,
+            outcome: o.stageOutcome as "open" | "won" | "lost" | null,
+            activo: o.stageActivo,
+          };
+          if (
+            !isOpportunityStalled(
+              stage,
+              {
+                estadoCierre: o.estadoCierre,
+                completadoEn: o.completadoEn,
+                updatedAt: o.updatedAt,
+              },
+              new Date(ahora),
+            )
+          ) {
+            continue;
+          }
+          const umbral = stageInactivityThreshold(stage)!;
           const dias = Math.max(
             0,
             Math.floor((ahora - new Date(o.updatedAt).getTime()) / 86400000),
           );
-          if (dias < umbral) continue;
           // Anti-spam: si ya hay alerta reciente, no duplicar.
           const [reciente] = await db
             .select({ id: tareas.id })
