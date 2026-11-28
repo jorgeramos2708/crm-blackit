@@ -300,6 +300,15 @@ describe("Contactos", () => {
     ).toBeNull();
     expect(document.body.querySelector('button[title="Editar"]')).toBeNull();
     expect(document.body.querySelector('button[title="Eliminar"]')).toBeNull();
+    const commentButton = document.body.querySelector(
+      '[data-testid="comments-contact-1"]',
+    ) as HTMLButtonElement | null;
+    expect(commentButton).not.toBeNull();
+    commentButton!.click();
+    await flushPromises();
+    expect(
+      document.body.querySelector('[data-testid="entity-comments"]'),
+    ).not.toBeNull();
     expect(mockedGet).not.toHaveBeenCalledWith("/api/users");
   });
 

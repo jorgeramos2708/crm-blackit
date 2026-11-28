@@ -6,6 +6,8 @@ import {
   mvRepPerformance,
   mvCohortRetention,
   reportSchedules,
+  oportunidades,
+  pipelineStages,
 } from "../db/schema.js";
 import { eq, and, gte, lte, desc, asc, inArray, sql } from "drizzle-orm";
 import {
@@ -126,54 +128,126 @@ function scopedUserCondition(column: any, scope?: VisibilityScope) {
 }
 
 export class ReportsService {
+  static async getFunnelSnapshot(
+    tenantId: string,
+    options: { pipelineId?: string; period?: string } = {},
+    scope: VisibilityScope,
+  ) {
+    if (scope.tenantId !== tenantId) {
+      return { stages: [], summary: null, opportunities: [] };
+    }
+    const { pipelineId, period = "30d" } = options;
+    const periodEnd = new Date();
+    const periodStart =
+      period === "all"
+        ? null
+        : new Date(
+            periodEnd.getTime() -
+              (Number.parseInt(period, 10) || 30) * 86_400_000,
+          );
+    const conditions = [
+      buildOwnerVisibilityCondition(oportunidades.propietarioId, scope),
+    ];
+    if (pipelineId) conditions.push(eq(oportunidades.pipelineId, pipelineId));
+    if (periodStart) conditions.push(gte(oportunidades.createdAt, periodStart));
+
+    const [stageRows, opportunityRows] = await Promise.all([
+      db
+        .select({
+          id: pipelineStages.id,
+          nombre: pipelineStages.nombre,
+          orden: pipelineStages.orden,
+          color: pipelineStages.color,
+          esFinal: pipelineStages.esFinal,
+        })
+        .from(pipelineStages)
+        .where(
+          pipelineId ? eq(pipelineStages.pipelineId, pipelineId) : undefined,
+        )
+        .orderBy(asc(pipelineStages.orden)),
+      db
+        .select({
+          id: oportunidades.id,
+          stageId: oportunidades.stageId,
+          importe: oportunidades.importe,
+          probabilidad: oportunidades.probabilidad,
+          createdAt: oportunidades.createdAt,
+        })
+        .from(oportunidades)
+        .where(and(...conditions)),
+    ]);
+
+    const opportunities = opportunityRows.map((row) => ({
+      id: row.id,
+      stageId: row.stageId,
+      importe: Number(row.importe || 0),
+      probabilidad: Number(row.probabilidad ?? 50),
+    }));
+    const stages = stageRows.map((stage) => {
+      const items = opportunityRows.filter((row) => row.stageId === stage.id);
+      const value = items.reduce(
+        (sum, row) => sum + Number(row.importe || 0),
+        0,
+      );
+      const estimatedValue = items.reduce(
+        (sum, row) =>
+          sum +
+          (Number(row.importe || 0) * Number(row.probabilidad ?? 50)) / 100,
+        0,
+      );
+      const avgDaysInStage = items.length
+        ? items.reduce(
+            (sum, row) =>
+              sum +
+              Math.max(0, periodEnd.getTime() - row.createdAt.getTime()) /
+                86_400_000,
+            0,
+          ) / items.length
+        : 0;
+      return {
+        stageId: stage.id,
+        stageName: stage.nombre,
+        stageOrder: Number(stage.orden),
+        entered: items.length,
+        exited: 0,
+        conversionRate: 0,
+        avgDaysInStage,
+        nombre: stage.nombre,
+        color: stage.color,
+        orden: stage.orden,
+        esFinal: stage.esFinal,
+        value,
+        estimatedValue: Math.round(estimatedValue),
+      };
+    });
+    const totalValue = opportunities.reduce((sum, row) => sum + row.importe, 0);
+    const estimatedValue = stages.reduce(
+      (sum, row) => sum + row.estimatedValue,
+      0,
+    );
+    return {
+      stages,
+      summary: {
+        periodStart,
+        periodEnd,
+        totalEntered: opportunities.length,
+        totalExited: 0,
+        overallConversion: 0,
+        totalValue,
+        estimatedValue,
+      },
+      opportunities,
+    };
+  }
+
   static async getFunnelMetrics(
     tenantId: string,
     options: { pipelineId?: string; period?: string } = {},
     scope?: VisibilityScope,
   ) {
     const { pipelineId, period = "30d" } = options;
-    if (scope) {
-      if (scope.tenantId !== tenantId) return { stages: [], summary: null };
-      const days = Number.parseInt(period, 10) || 30;
-      const periodEnd = new Date();
-      const periodStart = new Date(periodEnd.getTime() - days * 86_400_000);
-      const visibility = buildOwnerVisibilityCondition(
-        sql`o.propietario_id`,
-        scope,
-      );
-      const result = await db.execute(sql`
-        SELECT s.id AS "stageId", s.nombre AS "stageName", s.orden AS "stageOrder",
-               count(o.id)::int AS "entered", 0::int AS "exited",
-               0::numeric AS "conversionRate",
-               coalesce(avg(extract(epoch FROM (now() - o.created_at)) / 86400.0), 0) AS "avgDaysInStage"
-        FROM public.oportunidades o
-        JOIN public.pipeline_stages s ON s.id = o.stage_id
-        WHERE o.created_at >= ${periodStart}
-          AND ${and(visibility, pipelineId ? sql`o.pipeline_id = ${pipelineId}` : undefined)}
-        GROUP BY s.id, s.nombre, s.orden
-        ORDER BY s.orden ASC
-      `);
-      const stages = result.rows.map((row: any) => ({
-        stageId: row.stageId,
-        stageName: row.stageName,
-        stageOrder: Number(row.stageOrder),
-        entered: Number(row.entered || 0),
-        exited: Number(row.exited || 0),
-        conversionRate: Number(row.conversionRate || 0),
-        avgDaysInStage: Number(row.avgDaysInStage || 0),
-      }));
-      const totalEntered = stages.reduce((sum, row) => sum + row.entered, 0);
-      return {
-        stages,
-        summary: {
-          periodStart,
-          periodEnd,
-          totalEntered,
-          totalExited: 0,
-          overallConversion: 0,
-        },
-      };
-    }
+    if (scope)
+      return this.getFunnelSnapshot(tenantId, { pipelineId, period }, scope);
     const conditions = [eq(mvFunnelMetrics.tenantId, tenantId)];
     if (pipelineId) conditions.push(eq(mvFunnelMetrics.pipelineId, pipelineId));
 

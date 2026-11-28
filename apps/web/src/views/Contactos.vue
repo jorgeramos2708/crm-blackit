@@ -121,6 +121,16 @@
           </Td>
           <Td align="right" class="font-medium whitespace-nowrap">
             <Btn
+              variant="ghost"
+              class="mr-1"
+              title="Comentar"
+              :data-testid="'comments-' + contacto.id"
+              :aria-label="'Comentar a ' + contacto.nombre"
+              @click="openComments(contacto)"
+            >
+              <Icon name="activity" class="h-4 w-4" />
+            </Btn>
+            <Btn
               v-if="canEdit"
               variant="ghost"
               class="mr-1"
@@ -298,6 +308,18 @@
         </div>
       </form>
     </Modal>
+
+    <Modal :open="!!commenting" @close="commenting = null">
+      <template #title>
+        <h2 class="text-xl font-bold mb-4">Comentarios del contacto</h2>
+      </template>
+      <EntityComments
+        v-if="commenting"
+        entity-type="contacto"
+        :entity-id="commenting.id"
+        :entity-label="commenting.nombre"
+      />
+    </Modal>
   </div>
 </template>
 
@@ -309,6 +331,7 @@ import { toast } from "../utils/toast";
 import { confirmar } from "../utils/confirm";
 import { loadCurrency } from "../utils/currency";
 import CustomFields from "../components/CustomFields.vue";
+import EntityComments from "../components/EntityComments.vue";
 import EmptyState from "../components/EmptyState.vue";
 import Btn from "../components/Btn.vue";
 import Icon from "../components/Icon.vue";
@@ -344,6 +367,10 @@ const cargando = ref(true);
 const showModal = ref(false);
 const saving = ref(false);
 const editingContacto = ref(null);
+const commenting = ref(null);
+const openComments = (contacto) => {
+  commenting.value = contacto;
+};
 
 function makeForm(contacto = null) {
   return {

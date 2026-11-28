@@ -310,6 +310,16 @@ describe("Empresas", () => {
 
     expect(document.body.querySelector('button[title="Editar"]')).toBeNull();
     expect(document.body.querySelector('button[title="Eliminar"]')).toBeNull();
+    const commentsTab = Array.from(
+      document.body.querySelectorAll("button"),
+    ).find((button) => button.textContent === "Comentarios") as
+      HTMLButtonElement | undefined;
+    expect(commentsTab).toBeDefined();
+    commentsTab!.click();
+    await flushPromises();
+    expect(
+      document.body.querySelector('[data-testid="entity-comments"]'),
+    ).not.toBeNull();
     expect(document.body.textContent).not.toContain("Subir archivo");
     expect(
       Array.from(document.body.querySelectorAll("button")).some(

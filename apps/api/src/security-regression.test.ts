@@ -332,10 +332,19 @@ describe("security-regression", () => {
     const stageId = (Array.isArray(stages.data) ? stages.data : []).find(
       (s: any) => s.pipelineId === pipeId,
     )?.id;
+    const company = await api(
+      "POST",
+      "/api/companies",
+      { nombre: `Ownership ${TAG}` },
+      AC!,
+    );
+    expect(company.status).toBe(201);
+    track("DELETE", `/api/companies/${company.data?.id}`);
+    const empresaId = company.data.id;
     const mine = await api(
       "POST",
       "/api/oportunidades",
-      { nombre: `Mia ${TAG}`, pipelineId: pipeId, stageId },
+      { nombre: `Mia ${TAG}`, pipelineId: pipeId, stageId, empresaId },
       UC,
     );
     expect([200, 201]).toContain(mine.status);
@@ -343,7 +352,7 @@ describe("security-regression", () => {
     const adminOpp = await api(
       "POST",
       "/api/oportunidades",
-      { nombre: `Admin ${TAG}`, pipelineId: pipeId, stageId },
+      { nombre: `Admin ${TAG}`, pipelineId: pipeId, stageId, empresaId },
       AC!,
     );
     track("DELETE", `/api/oportunidades/${adminOpp.data?.id}`);

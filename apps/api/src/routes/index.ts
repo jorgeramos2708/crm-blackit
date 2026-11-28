@@ -155,6 +155,7 @@ import {
 } from "../middleware/fieldPermissions.js";
 import { FieldPermissionService } from "../services/fieldPermissions.js";
 import { ReportsService } from "../services/reports.js";
+import { ReportSchedulerService } from "../services/reportScheduler.js";
 import { sendCampaignEmail } from "../services/campaigns.js";
 import { MeetingSchedulerService } from "../services/meetingScheduler.js";
 import {
@@ -3232,7 +3233,7 @@ export async function registerAuthRoutes(app: FastifyInstance) {
               role: req.user!.role,
               tenantId: req.tenantId || "",
             },
-            alcance,
+            { alcance, propietarioId },
           );
           conditions.push(
             buildOwnerVisibilityCondition(oportunidades.propietarioId, scope),
@@ -3931,7 +3932,27 @@ export async function registerAuthRoutes(app: FastifyInstance) {
     );
 
     app.get("/api/oportunidades/export", async (req, res) => {
+      const query = req.query as OportunidadesQuery;
       const conditions = [];
+      if (query.q) {
+        conditions.push(
+          or(
+            ilike(oportunidades.nombre, `%${query.q}%`),
+            ilike(oportunidades.descripcion, `%${query.q}%`),
+          ),
+        );
+      }
+      if (query.stageId)
+        conditions.push(eq(oportunidades.stageId, query.stageId));
+      if (query.pipelineId) {
+        conditions.push(eq(oportunidades.pipelineId, query.pipelineId));
+      }
+      if (query.empresaId) {
+        conditions.push(eq(oportunidades.empresaId, query.empresaId));
+      }
+      if (query.propietarioId) {
+        conditions.push(eq(oportunidades.propietarioId, query.propietarioId));
+      }
       if (isAuthScopeV2Enabled()) {
         const scope = await resolveVisibilityScope(
           pool,
@@ -3940,7 +3961,7 @@ export async function registerAuthRoutes(app: FastifyInstance) {
             role: req.user!.role,
             tenantId: req.tenantId || "",
           },
-          (req.query as { alcance?: string } | undefined)?.alcance,
+          query,
         );
         conditions.push(
           buildOwnerVisibilityCondition(oportunidades.propietarioId, scope),
@@ -3973,6 +3994,7 @@ export async function registerAuthRoutes(app: FastifyInstance) {
       return res.send(
         toCsv(
           [
+            "id",
             "nombre",
             "descripcion",
             "pipelineId",
@@ -6832,97 +6854,164 @@ export async function registerAuthRoutes(app: FastifyInstance) {
       };
     });
 
-    // Embudo por etapa: conteo, importe y estimado (importe × probabilidad)
-    app.get(
-      "/api/reportes/embudo",
-      async (
-        req: FastifyRequest<{
-          Querystring: { pipelineId?: string; alcance?: string };
-        }>,
-      ) => {
-        const { pipelineId, alcance } = req.query;
-        const scope = isAuthScopeV2Enabled()
-          ? await resolveVisibilityScope(pool, {
+    type OperationalFunnelQuery = {
+      pipelineId?: string;
+      alcance?: string;
+      propietarioId?: string;
+      period?: string;
+      format?: string;
+    };
+    async function operationalFunnel(
+      req: FastifyRequest<{ Querystring: OperationalFunnelQuery }>,
+    ) {
+      const { pipelineId, alcance, propietarioId, period = "all" } = req.query;
+      const tenantId = req.tenantId || "";
+      const isAdmin = ["admin", "superadmin"].includes(req.user!.role);
+      const legacyAll =
+        isAdmin && ["todos", "equipo", "grupo"].includes(alcance || "");
+      const legacyScope = legacyAll
+        ? alcance === "equipo"
+          ? "equipo"
+          : "todos"
+        : "mio";
+      let scope = isAuthScopeV2Enabled()
+        ? await resolveVisibilityScope(
+            pool,
+            {
               id: req.user!.id,
               role: req.user!.role,
-              tenantId: req.tenantId || "",
-            })
-          : undefined;
-        const stageCond = pipelineId
-          ? eq(pipelineStages.pipelineId, pipelineId)
-          : undefined;
-        const stages = await db
-          .select()
-          .from(pipelineStages)
-          .where(stageCond)
-          .orderBy(pipelineStages.orden);
-
-        // Scoping por alcance: admin/todos = todo, user/mio = solo propias
-        const isAdmin = req.user?.role === "admin";
-        const legacyScope =
-          alcance === "todos" && isAdmin
-            ? "todos"
-            : alcance === "equipo" && isAdmin
-              ? "equipo"
-              : "mio";
-        const ownerCond = scope
-          ? buildOwnerVisibilityCondition(oportunidades.propietarioId, scope)
-          : legacyScope === "mio"
-            ? eq(oportunidades.propietarioId, req.user!.id)
-            : undefined;
-
-        const oppCond = and(
-          pipelineId ? eq(oportunidades.pipelineId, pipelineId) : undefined,
-          ownerCond,
-        );
-        const opps = await db
-          .select({
-            id: oportunidades.id,
-            stageId: oportunidades.stageId,
-            importe: oportunidades.importe,
-            probabilidad: oportunidades.probabilidad,
-          })
-          .from(oportunidades)
-          .where(oppCond);
-        const etapas = stages.map((s) => {
-          const items = opps.filter((o) => o.stageId === s.id);
-          const importe = items.reduce((a, o) => a + (o.importe || 0), 0);
-          const estimado = items.reduce(
-            (a, o) => a + ((o.importe || 0) * (o.probabilidad ?? 50)) / 100,
-            0,
-          );
-          return {
-            stageId: s.id,
-            nombre: s.nombre,
-            color: s.color,
-            orden: s.orden,
-            esFinal: s.esFinal,
-            count: items.length,
-            importe,
-            estimado: Math.round(estimado),
+              tenantId,
+            },
+            req.query,
+          )
+        : {
+            tenantId,
+            ownerIds: legacyAll ? null : [req.user!.id],
+            includeUnassigned: legacyAll,
           };
-        });
-        const total = opps.length;
-        const valorTotal = opps.reduce((a, o) => a + (o.importe || 0), 0);
-        const estimadoTotal = etapas.reduce((a, e) => a + e.estimado, 0);
-        return {
+      if (!isAuthScopeV2Enabled() && propietarioId) {
+        const ownerIds = !esUUID(propietarioId)
+          ? []
+          : scope.ownerIds === null
+            ? [propietarioId]
+            : scope.ownerIds.filter((id) => id === propietarioId);
+        scope = { ...scope, ownerIds, includeUnassigned: false };
+      }
+      const snapshot = await ReportsService.getFunnelSnapshot(
+        tenantId,
+        { pipelineId, period },
+        scope,
+      );
+      const total = snapshot.summary?.totalEntered || 0;
+      const valorTotal = snapshot.summary?.totalValue || 0;
+      const estimadoTotal = snapshot.summary?.estimatedValue || 0;
+      return {
+        snapshot,
+        data: {
           currency: env.CURRENCY,
           total,
           valorTotal,
           estimadoTotal,
           ticketMedio: total ? Math.round(valorTotal / total) : 0,
-          etapas,
-          alcance: legacyScope,
-        };
+          etapas: snapshot.stages.map((stage) => ({
+            stageId: stage.stageId,
+            nombre: stage.nombre,
+            color: stage.color,
+            orden: stage.orden,
+            esFinal: stage.esFinal,
+            count: stage.entered,
+            importe: stage.value,
+            estimado: stage.estimatedValue,
+          })),
+          oportunidades: snapshot.opportunities,
+          alcance: isAuthScopeV2Enabled() ? alcance || "grupo" : legacyScope,
+        },
+      };
+    }
+
+    // Embudo por etapa: una sola foto para pantalla, CSV, PDF y schedules.
+    app.get(
+      "/api/reportes/embudo",
+      async (req: FastifyRequest<{ Querystring: OperationalFunnelQuery }>) =>
+        (await operationalFunnel(req)).data,
+    );
+
+    app.get(
+      "/api/reportes/embudo/export",
+      async (
+        req: FastifyRequest<{ Querystring: OperationalFunnelQuery }>,
+        res: FastifyReply,
+      ) => {
+        const { snapshot, data } = await operationalFunnel(req);
+        if (req.query.format === "csv") {
+          res.header("Content-Type", "text/csv; charset=utf-8");
+          res.header(
+            "Content-Disposition",
+            'attachment; filename="reporte-embudo.csv"',
+          );
+          return res.send(
+            toCsv(
+              ["id", "stageId", "importe", "probabilidad"],
+              snapshot.opportunities,
+            ),
+          );
+        }
+        if (req.query.format === "pdf") {
+          const buffer = await ReportSchedulerService.generatePDF(
+            {
+              name: "Embudo",
+              reportType: "funnel",
+            } as any,
+            snapshot,
+          );
+          res.header("Content-Type", "application/pdf");
+          res.header(
+            "Content-Disposition",
+            'attachment; filename="reporte-embudo.pdf"',
+          );
+          return res.send(buffer);
+        }
+        return res.code(400).send({ error: "format debe ser csv o pdf" });
       },
     );
+
+    app.get("/api/reportes/propietarios", async (req) => {
+      const actor = {
+        id: req.user!.id,
+        role: req.user!.role,
+        tenantId: req.tenantId || "",
+      };
+      const scope = await resolveVisibilityScope(pool, actor, req.query);
+      return db
+        .select({
+          id: users.id,
+          name: users.name,
+          email: users.email,
+          role: users.role,
+          activo: users.activo,
+        })
+        .from(users)
+        .where(
+          and(
+            eq(users.tenantId, actor.tenantId),
+            eq(users.activo, true),
+            scope.ownerIds ? inArray(users.id, scope.ownerIds) : undefined,
+          ),
+        )
+        .orderBy(asc(users.name));
+    });
 
     // Serie mensual: oportunidades e importe por mes de creación (últimos N meses)
     app.get(
       "/api/reportes/mensual",
       async (
         req: FastifyRequest<{
-          Querystring: { meses?: string; pipelineId?: string };
+          Querystring: {
+            meses?: string;
+            pipelineId?: string;
+            alcance?: string;
+            propietarioId?: string;
+          };
         }>,
       ) => {
         const meses = Math.min(
@@ -6935,11 +7024,15 @@ export async function registerAuthRoutes(app: FastifyInstance) {
         ];
         if (pipelineId) conds.push(eq(oportunidades.pipelineId, pipelineId));
         if (isAuthScopeV2Enabled()) {
-          const scope = await resolveVisibilityScope(pool, {
-            id: req.user!.id,
-            role: req.user!.role,
-            tenantId: req.tenantId || "",
-          });
+          const scope = await resolveVisibilityScope(
+            pool,
+            {
+              id: req.user!.id,
+              role: req.user!.role,
+              tenantId: req.tenantId || "",
+            },
+            req.query,
+          );
           conds.push(
             buildOwnerVisibilityCondition(oportunidades.propietarioId, scope),
           );
@@ -6983,7 +7076,13 @@ export async function registerAuthRoutes(app: FastifyInstance) {
       "/api/reportes/actividad",
       async (
         req: FastifyRequest<{
-          Querystring: { desde?: string; hasta?: string; tipo?: string };
+          Querystring: {
+            desde?: string;
+            hasta?: string;
+            tipo?: string;
+            alcance?: string;
+            propietarioId?: string;
+          };
         }>,
       ) => {
         const conds = [];
@@ -6993,7 +7092,7 @@ export async function registerAuthRoutes(app: FastifyInstance) {
             role: req.user!.role,
             tenantId: req.tenantId || "",
           };
-          const scope = await resolveVisibilityScope(pool, actor);
+          const scope = await resolveVisibilityScope(pool, actor, req.query);
           conds.push(
             buildEntityVisibilityCondition(
               activities.entityType,
@@ -7065,16 +7164,26 @@ export async function registerAuthRoutes(app: FastifyInstance) {
       "/api/reportes/vendedores",
       async (
         req: FastifyRequest<{
-          Querystring: { pipelineId?: string; desde?: string; hasta?: string };
+          Querystring: {
+            pipelineId?: string;
+            desde?: string;
+            hasta?: string;
+            alcance?: string;
+            propietarioId?: string;
+          };
         }>,
       ) => {
         const conds = [sql`${oportunidades.propietarioId} is not null`];
         if (isAuthScopeV2Enabled()) {
-          const scope = await resolveVisibilityScope(pool, {
-            id: req.user!.id,
-            role: req.user!.role,
-            tenantId: req.tenantId || "",
-          });
+          const scope = await resolveVisibilityScope(
+            pool,
+            {
+              id: req.user!.id,
+              role: req.user!.role,
+              tenantId: req.tenantId || "",
+            },
+            req.query,
+          );
           conds.push(
             buildOwnerVisibilityCondition(oportunidades.propietarioId, scope),
           );
@@ -7190,11 +7299,15 @@ export async function registerAuthRoutes(app: FastifyInstance) {
     // Fase 3 — Resumen de tareas (pendientes/completadas por prioridad)
     app.get("/api/reportes/tareas", async (req) => {
       const scope = isAuthScopeV2Enabled()
-        ? await resolveVisibilityScope(pool, {
-            id: req.user!.id,
-            role: req.user!.role,
-            tenantId: req.tenantId || "",
-          })
+        ? await resolveVisibilityScope(
+            pool,
+            {
+              id: req.user!.id,
+              role: req.user!.role,
+              tenantId: req.tenantId || "",
+            },
+            req.query,
+          )
         : undefined;
       const visibility = scope
         ? buildOwnerVisibilityCondition(tareas.asignadoId, scope)
@@ -7926,8 +8039,21 @@ export async function registerAuthRoutes(app: FastifyInstance) {
           );
         }
         const data = await db
-          .select()
+          .select({
+            id: activities.id,
+            tipo: activities.tipo,
+            titulo: activities.titulo,
+            descripcion: activities.descripcion,
+            entityType: activities.entityType,
+            entityId: activities.entityId,
+            userId: activities.userId,
+            metadata: activities.metadata,
+            createdAt: activities.createdAt,
+            autorNombre: users.name,
+            autorEmail: users.email,
+          })
           .from(activities)
+          .leftJoin(users, eq(activities.userId, users.id))
           .where(and(...conditions))
           .orderBy(desc(activities.createdAt))
           .limit(parseInt(limit))
@@ -8112,11 +8238,15 @@ export async function registerAuthRoutes(app: FastifyInstance) {
     // Reports Routes
     async function reportsVisibilityScope(request: FastifyRequest) {
       if (!isAuthScopeV2Enabled()) return undefined;
-      return resolveVisibilityScope(pool, {
-        id: request.user!.id,
-        role: request.user!.role,
-        tenantId: request.tenantId || "",
-      });
+      return resolveVisibilityScope(
+        pool,
+        {
+          id: request.user!.id,
+          role: request.user!.role,
+          tenantId: request.tenantId || "",
+        },
+        request.query,
+      );
     }
 
     app.get(

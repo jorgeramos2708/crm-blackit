@@ -205,7 +205,7 @@ describe("T005B2 ReportsService y schedules", () => {
       userId: managerId,
       name: `${tag}-schedule`,
       reportType: "velocity",
-      config: { period: "12w" },
+      config: { period: "12w", alcance: "mio", propietarioId: salesId },
       format: "json",
       cron: "0 9 * * *",
       timezone: "UTC",
@@ -229,9 +229,8 @@ describe("T005B2 ReportsService y schedules", () => {
     let attachment = vi.mocked(sendEmail).mock.calls[0][0].attachments![0]
       .content as Buffer;
     let data = JSON.parse(attachment.toString());
-    expect(data.reps.map((row: any) => row.userId).sort()).toEqual(
-      [managerId, salesId].sort(),
-    );
+    expect(data.reps.map((row: any) => row.userId)).toEqual([salesId]);
+    expect(data.reps[0].revenue).toBe(200);
 
     for (const format of ["pdf", "excel"]) {
       schedule.format = format;
@@ -243,6 +242,12 @@ describe("T005B2 ReportsService y schedules", () => {
     }
     expect(pdf).toHaveBeenCalled();
     expect(csv).toHaveBeenCalled();
+    for (const renderer of [pdf, csv]) {
+      for (const call of renderer.mock.calls) {
+        expect(call[1].reps.map((row: any) => row.userId)).toEqual([salesId]);
+        expect(call[1].reps[0].revenue).toBe(200);
+      }
+    }
 
     await pool.query("UPDATE users SET role = 'ventas' WHERE id = $1", [
       managerId,
@@ -252,10 +257,10 @@ describe("T005B2 ReportsService y schedules", () => {
     const lastCall = vi.mocked(sendEmail).mock.calls.at(-1)!;
     attachment = lastCall[0].attachments![0].content as Buffer;
     data = JSON.parse(attachment.toString());
-    expect(data.reps.map((row: any) => row.userId)).toEqual([managerId]);
+    expect(data.reps).toEqual([]);
     expect(
       data.reps.some((row: any) =>
-        [salesId, otherId, crossId].includes(row.userId),
+        [managerId, salesId, otherId, crossId].includes(row.userId),
       ),
     ).toBe(false);
 
@@ -270,5 +275,43 @@ describe("T005B2 ReportsService y schedules", () => {
       [scheduleId],
     );
     expect(persisted.rows[0]).toEqual({ enabled: false, next_run_at: null });
+  });
+
+  it("serializa los mismos IDs e importes de oportunidades en CSV y PDF", async () => {
+    const snapshot = {
+      stages: [],
+      summary: null,
+      opportunities: [
+        {
+          id: "opp-visible-1",
+          stageId: "stage-1",
+          importe: 200,
+          probabilidad: 50,
+        },
+      ],
+    };
+    const csv = await ReportSchedulerService.generateExcel(
+      { format: "excel" },
+      snapshot,
+    );
+    expect(csv.toString()).toContain("opp-visible-1");
+    expect(csv.toString()).toContain("stage-1");
+    expect(csv.toString()).toContain("200");
+
+    const drawn: string[] = [];
+    const page = {
+      drawText: (value: string) => drawn.push(value),
+    };
+    ReportSchedulerService.renderFunnelReport(
+      {} as any,
+      page as any,
+      50,
+      700,
+      snapshot,
+      {},
+      {},
+    );
+    expect(drawn.join("\n")).toContain("opp-visible-1");
+    expect(drawn.join("\n")).toContain("200");
   });
 });

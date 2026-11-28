@@ -336,4 +336,109 @@ describe("T005B2 reportes operativos con AUTH_SCOPE_V2", () => {
       ).toBe(false);
     }
   });
+
+  it("T012 aplica propietario a pantalla, exports y catálogo sin ampliar alcance", async () => {
+    process.env.AUTH_SCOPE_V2 = "true";
+    const {
+      admin,
+      manager,
+      sales,
+      other,
+      admon,
+      otherTenant,
+      pipeline,
+      opportunityIds,
+    } = await createFixture();
+    const filters = `pipelineId=${pipeline.pipelineId}&period=all&alcance=mio&propietarioId=${sales.id}`;
+    const screen = await app.inject({
+      method: "GET",
+      url: `/api/reportes/embudo?${filters}`,
+      headers: { cookie: cookie(manager) },
+    });
+    expect(screen.statusCode, screen.body).toBe(200);
+    expect(screen.json().total).toBe(1);
+    expect(screen.json().valorTotal).toBe(200);
+    expect(screen.json().oportunidades.map((row: any) => row.id)).toEqual([
+      opportunityIds.sales,
+    ]);
+
+    const scheduledEquivalent = await app.inject({
+      method: "GET",
+      url: `/api/reportes/funnel?${filters}`,
+      headers: { cookie: cookie(manager) },
+    });
+    expect(scheduledEquivalent.statusCode, scheduledEquivalent.body).toBe(200);
+    expect(scheduledEquivalent.json().summary.totalEntered).toBe(1);
+    expect(scheduledEquivalent.json().summary.totalValue).toBe(200);
+    expect(
+      scheduledEquivalent.json().opportunities.map((row: any) => row.id),
+    ).toEqual([opportunityIds.sales]);
+
+    const csv = await app.inject({
+      method: "GET",
+      url: `/api/reportes/embudo/export?${filters}&format=csv`,
+      headers: { cookie: cookie(manager) },
+    });
+    expect(csv.statusCode, csv.body).toBe(200);
+    expect(csv.headers["content-type"]).toContain("text/csv");
+    expect(csv.body).toContain(opportunityIds.sales);
+    expect(csv.body).toContain("200");
+    expect(csv.body).not.toContain(opportunityIds.other);
+
+    const pdf = await app.inject({
+      method: "GET",
+      url: `/api/reportes/embudo/export?${filters}&format=pdf`,
+      headers: { cookie: cookie(manager) },
+    });
+    expect(pdf.statusCode).toBe(200);
+    expect(pdf.headers["content-type"]).toContain("application/pdf");
+    expect(pdf.rawPayload.subarray(0, 4).toString()).toBe("%PDF");
+
+    const opportunityCsv = await app.inject({
+      method: "GET",
+      url: `/api/oportunidades/export?q=${tag}-sales&pipelineId=${pipeline.pipelineId}&stageId=${pipeline.stageId}&alcance=mio&propietarioId=${sales.id}`,
+      headers: { cookie: cookie(manager) },
+    });
+    expect(opportunityCsv.statusCode, opportunityCsv.body).toBe(200);
+    expect(opportunityCsv.body).toContain(opportunityIds.sales);
+    expect(opportunityCsv.body).not.toContain(`${tag}-manager`);
+    expect(opportunityCsv.body).not.toContain(`${tag}-other`);
+
+    const denied = await app.inject({
+      method: "GET",
+      url: `/api/reportes/embudo?pipelineId=${pipeline.pipelineId}&alcance=grupo&propietarioId=${other.id}`,
+      headers: { cookie: cookie(sales) },
+    });
+    expect(denied.statusCode, denied.body).toBe(200);
+    expect(denied.json().total).toBe(0);
+    expect(denied.json().oportunidades).toEqual([]);
+
+    const admonIndividual = await app.inject({
+      method: "GET",
+      url: `/api/reportes/embudo?pipelineId=${pipeline.pipelineId}&alcance=mio&propietarioId=${other.id}`,
+      headers: { cookie: cookie(admon) },
+    });
+    expect(admonIndividual.json().total).toBe(1);
+    expect(admonIndividual.json().valorTotal).toBe(800);
+
+    for (const [actor, expected, excluded] of [
+      [manager, [manager.id, sales.id], [other.id, otherTenant.id]],
+      [sales, [sales.id], [manager.id, other.id]],
+      [
+        admon,
+        [admin.id, manager.id, sales.id, other.id, admon.id],
+        [otherTenant.id],
+      ],
+    ] as const) {
+      const owners = await app.inject({
+        method: "GET",
+        url: "/api/reportes/propietarios",
+        headers: { cookie: cookie(actor) },
+      });
+      expect(owners.statusCode, owners.body).toBe(200);
+      const ids = owners.json().map((row: any) => row.id);
+      for (const id of expected) expect(ids).toContain(id);
+      for (const id of excluded) expect(ids).not.toContain(id);
+    }
+  });
 });

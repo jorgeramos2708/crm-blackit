@@ -413,6 +413,14 @@
             </label>
           </section>
 
+          <section v-else-if="activeTab === 'comentarios'">
+            <EntityComments
+              entity-type="empresa"
+              :entity-id="selected.id"
+              :entity-label="selected.nombre"
+            />
+          </section>
+
           <section v-else-if="activeTab === 'historial'">
             <h3 class="font-medium text-sm mt-6 mb-2">Historial</h3>
             <ul class="space-y-2 max-h-64 overflow-y-auto">
@@ -576,6 +584,7 @@ import axios from "axios";
 import { toast } from "../utils/toast";
 import { confirmar } from "../utils/confirm";
 import CustomFields from "../components/CustomFields.vue";
+import EntityComments from "../components/EntityComments.vue";
 import EmptyState from "../components/EmptyState.vue";
 import Modal from "../components/Modal.vue";
 import Skeleton from "../components/Skeleton.vue";
@@ -610,6 +619,7 @@ const companyTabs = [
   { id: "oportunidades", label: "Oportunidades" },
   { id: "cotizaciones", label: "Cotizaciones" },
   { id: "archivos", label: "Archivos" },
+  { id: "comentarios", label: "Comentarios" },
   { id: "historial", label: "Historial" },
 ];
 const activeTab = ref("resumen");

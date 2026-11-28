@@ -9,6 +9,7 @@ import {
   type VisibilityScope,
 } from "./scope.js";
 import { sendEmail } from "./email.js";
+import { toCsv } from "./csv.js";
 import parser from "cron-parser";
 const CronExpressionParser = parser;
 import { PDFDocument, rgb, StandardFonts, PDFPage } from "pdf-lib";
@@ -38,12 +39,20 @@ interface FunnelReportData {
     conversionRate: string | number | null;
     avgDaysInStage: string | number | null;
   }>;
+  opportunities?: Array<{
+    id: string;
+    stageId: string;
+    importe: number;
+    probabilidad: number;
+  }>;
   summary: {
-    periodStart: Date;
+    periodStart: Date | null;
     periodEnd: Date;
     totalEntered: number;
     totalExited: number;
     overallConversion: number;
+    totalValue?: number;
+    estimatedValue?: number;
   } | null;
 }
 
@@ -203,7 +212,10 @@ export class ReportSchedulerService {
       throw new Error("Schedule sin actor activo en el tenant autorizado");
     }
     const actor = { id: row.id, role: row.role, tenantId: row.tenantId! };
-    return { actor, scope: await resolveVisibilityScope(pool, actor) };
+    return {
+      actor,
+      scope: await resolveVisibilityScope(pool, actor, schedule.config),
+    };
   }
 
   private static async generateScopedData(
@@ -471,6 +483,25 @@ export class ReportSchedulerService {
       });
       y -= 20;
     });
+
+    if (data.opportunities) {
+      y -= 10;
+      page.drawText("Opportunity ID | Stage ID | Importe | Probabilidad", {
+        x: margin,
+        y,
+        size: 9,
+        font: boldFont,
+        color: rgb(0.1, 0.1, 0.1),
+      });
+      y -= 18;
+      for (const opportunity of data.opportunities) {
+        page.drawText(
+          `${opportunity.id} | ${opportunity.stageId} | ${opportunity.importe} | ${opportunity.probabilidad}%`,
+          { x: margin, y, size: 8, font, color: rgb(0.2, 0.2, 0.2) },
+        );
+        y -= 16;
+      }
+    }
   }
 
   static renderVelocityReport(
@@ -594,8 +625,15 @@ export class ReportSchedulerService {
   }
 
   static async generateExcel(_schedule: any, reportData: any): Promise<Buffer> {
-    // Placeholder for Excel generation - would use exceljs
-    // For now, return CSV as buffer
+    if (reportData.opportunities) {
+      return Buffer.from(
+        toCsv(
+          ["id", "stageId", "importe", "probabilidad"],
+          reportData.opportunities,
+        ),
+        "utf-8",
+      );
+    }
     let csv = "";
     if (reportData.stages) {
       csv = "Stage,Entered,Exited,Conversion %,Avg Days\n";

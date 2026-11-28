@@ -28,31 +28,13 @@
             {{ p.nombre }}
           </option>
         </Select>
-        <Select
-          v-model="filtroPropietario"
-          name="filtroPropietario"
-          aria-label="Filtrar por propietario"
+        <ScopeFilters
+          v-model:alcance="alcance"
+          v-model:propietario-id="filtroPropietario"
+          :actor="actor"
+          :users="ownerFilterOptions"
           @change="fetchData"
-        >
-          <option value="">Todos los propietarios</option>
-          <option
-            v-for="user in ownerFilterOptions"
-            :key="user.id"
-            :value="user.id"
-          >
-            {{ user.name || user.email || user.id }}
-          </option>
-        </Select>
-        <Select
-          v-model="alcance"
-          name="alcance"
-          aria-label="Alcance de oportunidades"
-          @change="fetchData"
-        >
-          <option value="">Todas</option>
-          <option value="mio">Mías</option>
-          <option value="equipo">Mi equipo</option>
-        </Select>
+        />
         <Select
           v-model="filtroStage"
           name="filtroStage"
@@ -92,7 +74,7 @@
           </Btn>
         </div>
         <Btn
-          href="/api/oportunidades/export"
+          :href="opportunityExportHref"
           variant="icon"
           title="Exportar CSV"
           aria-label="Exportar CSV"
@@ -230,6 +212,15 @@
             >
             <div class="flex gap-1 mt-1">
               <Btn
+                variant="ghost"
+                :data-testid="'comments-' + opp.id"
+                title="Comentarios"
+                :aria-label="'Comentarios de ' + opp.nombre"
+                @click="openComments(opp)"
+              >
+                <Icon name="activity" class="h-4 w-4" />
+              </Btn>
+              <Btn
                 v-if="canEdit"
                 variant="ghost"
                 :data-testid="'edit-' + opp.id"
@@ -363,6 +354,15 @@
           </Td>
           <td class="px-6 py-4 text-right whitespace-nowrap">
             <Btn
+              variant="ghost"
+              :data-testid="'comments-' + o.id"
+              title="Comentarios"
+              :aria-label="'Comentarios de ' + o.nombre"
+              @click="openComments(o)"
+            >
+              <Icon name="activity" class="h-4 w-4" />
+            </Btn>
+            <Btn
               v-if="canEdit"
               variant="ghost"
               :data-testid="'edit-' + o.id"
@@ -429,6 +429,18 @@
       @close="closeOpportunityModal"
       @saved="onOpportunitySaved"
     />
+
+    <Modal :open="!!commenting" @close="commenting = null">
+      <template #title>
+        <h2 class="text-xl font-bold mb-4">Comentarios de la oportunidad</h2>
+      </template>
+      <EntityComments
+        v-if="commenting"
+        entity-type="oportunidad"
+        :entity-id="commenting.id"
+        :entity-label="commenting.nombre"
+      />
+    </Modal>
 
     <!-- Modal Cierre Oportunidad (Ganado/Perdido) -->
     <Modal
@@ -511,6 +523,7 @@ import { confirmar } from "../utils/confirm";
 import { formatCurrency, loadCurrency } from "../utils/currency";
 import { saludOportunidad, SALUD_ESTILO } from "../utils/salud";
 import OpportunityFormModal from "../components/OpportunityFormModal.vue";
+import EntityComments from "../components/EntityComments.vue";
 import Btn from "../components/Btn.vue";
 import Badge from "../components/Badge.vue";
 import Card from "../components/Card.vue";
@@ -522,6 +535,7 @@ import Modal from "../components/Modal.vue";
 import Field from "../components/Field.vue";
 import Input from "../components/Input.vue";
 import Select from "../components/Select.vue";
+import ScopeFilters from "../components/ScopeFilters.vue";
 import Icon from "../components/Icon.vue";
 import { useAuthStore } from "../stores/auth";
 import {
@@ -552,17 +566,54 @@ const empresaId = ref(String(route.query.empresaId || ""));
 const initialContactId = String(route.query.contactoId || "");
 const filtroBusqueda = ref(String(route.query.q || ""));
 const filtroPipeline = ref(String(route.query.pipelineId || ""));
-const filtroPropietario = ref(String(route.query.propietarioId || ""));
-const alcance = ref(String(route.query.alcance || ""));
+const filtroPropietario = ref(
+  String(
+    route.query.propietarioId ||
+      (actor.value.role === "ventas" ? actor.value.id || "" : ""),
+  ),
+);
+const defaultScope =
+  actor.value.role === "ventas"
+    ? "mio"
+    : actor.value.role === "gerencial"
+      ? "equipo"
+      : "grupo";
+const alcance = ref(
+  String(
+    route.query.alcance === "todos"
+      ? "grupo"
+      : route.query.alcance || defaultScope,
+  ),
+);
 const filtroStage = ref(String(route.query.stageId || ""));
+const propietarios = ref([]);
 const showModal = ref(false);
 const editing = ref(null);
+const commenting = ref(null);
+const openComments = (oportunidad) => {
+  commenting.value = oportunidad;
+};
 const ownerFilterOptions = computed(() => {
-  const options = [...usuarios.value];
+  const options = [...propietarios.value];
+  for (const user of usuarios.value) {
+    if (!options.some((item) => item.id === user.id)) options.push(user);
+  }
   if (actor.value.id && !options.some((user) => user.id === actor.value.id)) {
     options.unshift(actor.value);
   }
   return options;
+});
+const opportunityExportHref = computed(() => {
+  const params = new URLSearchParams();
+  if (filtroBusqueda.value) params.set("q", filtroBusqueda.value);
+  if (filtroPipeline.value) params.set("pipelineId", filtroPipeline.value);
+  if (empresaId.value) params.set("empresaId", empresaId.value);
+  if (filtroStage.value) params.set("stageId", filtroStage.value);
+  if (filtroPropietario.value) {
+    params.set("propietarioId", filtroPropietario.value);
+  }
+  if (alcance.value) params.set("alcance", alcance.value);
+  return `/api/oportunidades/export?${params.toString()}`;
 });
 
 const showCloseModal = ref(false);
@@ -678,7 +729,7 @@ const oportunidadesPorStage = computed(() => {
 const empresaLabel = (id) =>
   empresas.value.find((empresa) => empresa.id === id)?.nombre || "Sin empresa";
 const ownerLabel = (oportunidad) =>
-  commercialOwnerLabel(oportunidad, usuarios.value, actor.value);
+  commercialOwnerLabel(oportunidad, ownerFilterOptions.value, actor.value);
 const cotizacionLabel = (oportunidad) => {
   const candidates = cotizaciones.value.filter(
     (quote) => quote.oportunidadId === oportunidad.id,
@@ -987,8 +1038,18 @@ const onDrop = async (stageId) => {
   }
 };
 
+const fetchFilterOwners = async () => {
+  try {
+    const { data } = await axios.get("/api/reportes/propietarios");
+    propietarios.value = Array.isArray(data) ? data : data.data || [];
+  } catch (error) {
+    console.error("Error fetching report owners:", error);
+    propietarios.value = [];
+  }
+};
+
 onMounted(async () => {
-  await loadCurrency();
+  await Promise.all([loadCurrency(), fetchFilterOwners()]);
   await fetchData();
   if (route.query.crear === "1") abrirCreacion();
 });

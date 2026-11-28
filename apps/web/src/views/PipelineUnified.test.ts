@@ -319,6 +319,9 @@ describe("T011 Pipeline unificado", () => {
     expect(wrapper.findAll('[draggable="true"]')).toHaveLength(0);
     expect(wrapper.findAll('select[aria-label^="Mover "]')).toHaveLength(0);
     expect(wrapper.findAll('[data-testid^="edit-"]')).toHaveLength(0);
+    expect(
+      wrapper.find('[data-testid="comments-opp-principal"]').exists(),
+    ).toBe(true);
     expect(mockedGet).not.toHaveBeenCalledWith("/api/users");
 
     await wrapper.get('[data-testid="view-table"]').trigger("click");
@@ -331,10 +334,18 @@ describe("T011 Pipeline unificado", () => {
     }
     expect(wrapper.findAll('[data-testid^="edit-"]')).toHaveLength(0);
     expect(wrapper.findAll('[data-testid^="delete-"]')).toHaveLength(0);
+    await wrapper
+      .get('[data-testid="comments-opp-principal"]')
+      .trigger("click");
+    await flushPromises();
+    expect(
+      document.body.querySelector('[data-testid="entity-comments"]'),
+    ).not.toBeNull();
   });
 
   it("comparte búsqueda, pipeline, etapa, propietario y alcance entre Kanban y Tabla", async () => {
     const wrapper = await mountPipeline();
+    expect(wrapper.find('[data-testid="scope-filters"]').exists()).toBe(true);
 
     await wrapper.get('[name="filtroPipeline"]').setValue("pipeline-1");
     await wrapper.get('[name="filtroStage"]').setValue("s2");
@@ -356,6 +367,17 @@ describe("T011 Pipeline unificado", () => {
       limit: 500,
     });
     expect(opportunityCalls().at(-1)?.[1]).toEqual({ params: expected });
+    const exportHref = wrapper.get('[title="Exportar CSV"]').attributes("href");
+    const exportQuery = new URL(exportHref, "http://crm.local").searchParams;
+    for (const [key, value] of Object.entries({
+      q: "renovación",
+      pipelineId: "pipeline-1",
+      stageId: "s2",
+      propietarioId: sales.id,
+      alcance: "equipo",
+    })) {
+      expect(exportQuery.get(key)).toBe(value);
+    }
     const callsBeforeSwitch = opportunityCalls().length;
 
     await wrapper.get('[data-testid="view-table"]').trigger("click");

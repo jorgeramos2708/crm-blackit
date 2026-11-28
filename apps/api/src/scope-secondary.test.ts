@@ -75,7 +75,10 @@ beforeEach(() => {
 afterEach(async () => {
   process.env.AUTH_SCOPE_V2 = "false";
   await pool.query("DELETE FROM archivos WHERE nombre LIKE $1", [`${tag}-%`]);
-  await pool.query("DELETE FROM activities WHERE titulo LIKE $1", [`${tag}-%`]);
+  await pool.query(
+    "DELETE FROM activities WHERE titulo LIKE $1 OR descripcion LIKE $1",
+    [`${tag}-%`],
+  );
   if (generatedBudgetIds.size) {
     await pool.query("DELETE FROM presupuestos WHERE id = ANY($1::uuid[])", [
       [...generatedBudgetIds],
@@ -1438,7 +1441,78 @@ describe("T005B1 comentarios y actividades", () => {
     expect(filtered.json()).toEqual({ data: [], total: 0 });
   });
 
-  it("contactos/companies sólo admiten comentarios Admin y OFF conserva el comportamiento legado", async () => {
+  it("Admon comenta contactos y empresas visibles; Gerencial/Ventas quedan limitados a su alcance", async () => {
+    process.env.AUTH_SCOPE_V2 = "true";
+    const { admin, admon, manager, sales, otherSales } = await createFixture();
+    const contactId = randomUUID();
+    const companyId = randomUUID();
+    await withLegacyCommercialRows(pool, async (client) => {
+      await client.query(
+        `INSERT INTO contactos(id, tenant_id, propietario_id, nombre, email)
+         VALUES ($1, $2, $3, $4, $5)`,
+        [
+          contactId,
+          admin.tenantId,
+          sales.id,
+          `${tag}-owned-contact`,
+          `${tag}-owned-contact@test.local`,
+        ],
+      );
+      await client.query(
+        `INSERT INTO companies(id, tenant_id, propietario_id, nombre)
+         VALUES ($1, $2, $3, $4)`,
+        [companyId, admin.tenantId, otherSales.id, `${tag}-owned-company`],
+      );
+    });
+    const comment = (actor: Actor, entityType: string, entityId: string) =>
+      app.inject({
+        method: "POST",
+        url: "/api/activities",
+        headers: { cookie: cookie(actor) },
+        payload: {
+          titulo: "Comentario",
+          descripcion: `${tag}-scoped-comment`,
+          entityType,
+          entityId,
+        },
+      });
+
+    for (const [actor, entityType, entityId] of [
+      [admon, "contacto", contactId],
+      [admon, "empresa", companyId],
+      [manager, "contacto", contactId],
+      [sales, "contacto", contactId],
+      [admin, "empresa", companyId],
+    ] as const) {
+      const response = await comment(actor, entityType, entityId);
+      expect(response.statusCode, response.body).toBe(201);
+      expect(response.json().userId).toBe(actor.id);
+    }
+    for (const [actor, entityType, entityId] of [
+      [manager, "empresa", companyId],
+      [sales, "empresa", companyId],
+    ] as const) {
+      const response = await comment(actor, entityType, entityId);
+      expect(response.statusCode, response.body).toBe(404);
+    }
+
+    const list = await app.inject({
+      method: "GET",
+      url: `/api/activities?entityType=contacto&entityId=${contactId}`,
+      headers: { cookie: cookie(admon) },
+    });
+    expect(list.statusCode, list.body).toBe(200);
+    const tagged = list
+      .json()
+      .data.filter((row: any) => row.descripcion === `${tag}-scoped-comment`);
+    expect(tagged).toHaveLength(3);
+    expect(
+      tagged.find((row: any) => row.userId === admon.id)?.autorNombre,
+    ).toBe(admon.name);
+    expect(tagged.every((row: any) => row.entityId === contactId)).toBe(true);
+  });
+
+  it("contactos/companies sin owner sólo admiten comentarios Admin y OFF conserva el comportamiento legado", async () => {
     process.env.AUTH_SCOPE_V2 = "true";
     const {
       admin,

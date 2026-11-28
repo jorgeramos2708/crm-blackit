@@ -89,9 +89,11 @@
     "GET /api/reportes/campanas",
     "GET /api/reportes/cohort-retention",
     "GET /api/reportes/embudo",
+    "GET /api/reportes/embudo/export",
     "GET /api/reportes/forecast",
     "GET /api/reportes/funnel",
     "GET /api/reportes/mensual",
+    "GET /api/reportes/propietarios",
     "GET /api/reportes/rep-performance",
     "GET /api/reportes/schedule",
     "GET /api/reportes/schedule/:id",
@@ -188,7 +190,7 @@
     "PUT /api/users/:id",
     "PUT /api/users/:id/permisos"
   ],
-  "routeCount": 187,
+  "routeCount": 189,
   "schema": {
     "tenants": {
       "exportName": "tenants",

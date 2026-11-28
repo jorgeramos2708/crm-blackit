@@ -148,6 +148,49 @@ describe("resolvedor central de visibilidad", () => {
     expect(scope.includeUnassigned).toBe(false);
   });
 
+  it("intersecta propietario y alcance sin permitir ampliación por filtros", async () => {
+    const tenantId = await createTenant("owner-filter");
+    const manager = await createUser(tenantId, "gerencial", "filter-manager");
+    const sales = await createUser(tenantId, "ventas", "filter-sales", manager);
+    const other = await createUser(tenantId, "ventas", "filter-other");
+    const admon = await createUser(tenantId, "admon", "filter-admon");
+
+    const individualDescendant = await resolveVisibilityScope(
+      pool,
+      { id: manager, role: "gerencial", tenantId },
+      { alcance: "mio", propietarioId: sales },
+    );
+    expect(individualDescendant.ownerIds).toEqual([sales]);
+    expect(individualDescendant.includeUnassigned).toBe(false);
+
+    for (const [actor, ownerId] of [
+      [{ id: manager, role: "gerencial", tenantId }, other],
+      [{ id: sales, role: "ventas", tenantId }, manager],
+    ] as const) {
+      const denied = await resolveVisibilityScope(pool, actor, {
+        alcance: "grupo",
+        propietarioId: ownerId,
+      });
+      expect(denied.ownerIds).toEqual([]);
+      expect(denied.includeUnassigned).toBe(false);
+    }
+
+    const admonOwner = await resolveVisibilityScope(
+      pool,
+      { id: admon, role: "admon", tenantId },
+      { alcance: "grupo", propietarioId: other },
+    );
+    expect(admonOwner.ownerIds).toEqual([other]);
+    expect(admonOwner.includeUnassigned).toBe(false);
+
+    const malformed = await resolveVisibilityScope(
+      pool,
+      { id: admon, role: "admon", tenantId },
+      { alcance: "grupo", propietarioId: "not-a-uuid" },
+    );
+    expect(malformed.ownerIds).toEqual([]);
+  });
+
   it("alcance=equipo reduce Admin a su subárbol y excluye unassigned", async () => {
     const tenantId = await createTenant("admin-team");
     const admin = await createUser(tenantId, "admin", "admin-team");

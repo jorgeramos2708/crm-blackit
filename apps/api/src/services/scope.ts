@@ -21,7 +21,10 @@ export function isAuthScopeV2Enabled(
   return normalized === "true" || normalized === "1";
 }
 
-export async function resolveVisibilityScope(
+const UUID_RE =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+
+async function resolveBaseVisibilityScope(
   client: Queryable,
   actor: AuthenticatedScopeActor,
   requestedScope?: unknown,
@@ -96,8 +99,47 @@ export function canPerformScopeAction(
   return false;
 }
 
-const UUID_RE =
-  /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+export interface VisibilityScopeRequest {
+  alcance?: unknown;
+  propietarioId?: unknown;
+}
+
+export async function resolveVisibilityScope(
+  client: Queryable,
+  actor: AuthenticatedScopeActor,
+  requestedScope?: unknown,
+): Promise<VisibilityScope> {
+  const request =
+    requestedScope !== null &&
+    typeof requestedScope === "object" &&
+    !Array.isArray(requestedScope)
+      ? (requestedScope as VisibilityScopeRequest)
+      : null;
+  if (!request)
+    return resolveBaseVisibilityScope(client, actor, requestedScope);
+
+  const hasOwner =
+    request.propietarioId !== undefined &&
+    request.propietarioId !== null &&
+    request.propietarioId !== "";
+  const scopeName = request.alcance;
+  // "Individual" con un propietario explícito permite elegir un descendiente;
+  // el alcance base del rol sigue limitando la intersección.
+  const baseRequest = scopeName === "mio" && hasOwner ? undefined : scopeName;
+  const scope = await resolveBaseVisibilityScope(client, actor, baseRequest);
+  if (!hasOwner) return scope;
+  if (
+    typeof request.propietarioId !== "string" ||
+    !UUID_RE.test(request.propietarioId)
+  ) {
+    return { ...scope, ownerIds: [], includeUnassigned: false };
+  }
+  const ownerIds =
+    scope.ownerIds === null
+      ? [request.propietarioId]
+      : scope.ownerIds.filter((id) => id === request.propietarioId);
+  return { ...scope, ownerIds, includeUnassigned: false };
+}
 
 export async function canAssignOwner(
   client: Queryable,

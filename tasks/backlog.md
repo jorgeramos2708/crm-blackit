@@ -2,10 +2,7 @@
 
 ## In Progress
 
-### T012 — Comentarios y reportes por alcance
-- **Owner:** Donatello + Leonardo
-- **Aceptación:** Admon comenta sin editar; reportes individual/subárbol/grupo con paridad UI/CSV/PDF/email.
-- **Dependencias:** T005, T009, T011. **Estimación:** M.
+_Vacío._
 
 ## Ready
 
@@ -27,7 +24,15 @@ _Vacío._
 
 ## Done
 
+### T012 — Comentarios y reportes por alcance
+
+- **Owner:** Donatello + Leonardo
+- **Aceptación:** Admon comenta sin editar; reportes individual/subárbol/grupo con paridad UI/CSV/PDF/email.
+- **Dependencias:** T005, T009, T011. **Estimación:** M.
+- **Evidencia:** `tasks/evidence/T012.md`; API 186 passed + 13 skips declarados en BD desechable, web 174 passed + 3 skips previos, HTTP 9/9, typecheck/build/Prettier/contratos verdes. Sin commits, despliegue ni activación V2; E2E visual/multi-motor y restore quedan para T014.
+
 ### T011 — Kanban/Tabla unificado
+
 - **Owner:** Leonardo + Michelangelo
 - **Aceptación:** nueve etapas, empresa/owner/cotización, filtros, drag-drop/teclado, móvil y tres motores.
 - **Dependencias:** T009, T010. **Estimación:** L.

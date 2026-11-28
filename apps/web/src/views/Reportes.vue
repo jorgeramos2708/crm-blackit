@@ -19,7 +19,14 @@
             {{ t.label }}
           </button>
         </div>
-        <Select v-model="pipelineId" @change="loadTab">
+        <ScopeFilters
+          v-model:alcance="alcance"
+          v-model:propietario-id="filtroPropietario"
+          :actor="actor"
+          :users="propietarios"
+          @change="loadTab"
+        />
+        <Select v-model="pipelineId" name="pipelineId" @change="loadTab">
           <option value="">Todos los pipelines</option>
           <option v-for="p in pipelines" :key="p.id" :value="p.id">
             {{ p.nombre }}
@@ -30,7 +37,22 @@
         <Btn variant="icon" @click="openMetabase" title="Abrir Metabase">
           <Icon name="reportes" class="h-4 w-4" />
         </Btn>
-        <Btn variant="icon" @click="exportarPdf" title="Exportar PDF">
+        <Btn
+          v-if="tab === 'embudo'"
+          variant="icon"
+          :href="reportExportUrl('csv')"
+          title="Exportar CSV"
+          aria-label="Exportar CSV"
+        >
+          <Icon name="download" class="h-4 w-4" />
+        </Btn>
+        <Btn
+          v-if="tab === 'embudo'"
+          variant="icon"
+          :href="reportExportUrl('pdf')"
+          title="Exportar PDF"
+          aria-label="Exportar PDF"
+        >
           <Icon name="download" class="h-4 w-4" />
         </Btn>
       </div>
@@ -131,6 +153,45 @@
           >
             Sin etapas.
           </p>
+        </div>
+      </Card>
+
+      <Card v-if="funnel.oportunidades?.length" class="mt-4 p-6">
+        <h2 class="text-lg font-semibold mb-4">Oportunidades incluidas</h2>
+        <div class="overflow-x-auto">
+          <table class="w-full text-sm" data-testid="report-opportunity-ids">
+            <thead>
+              <tr
+                class="text-left text-zinc-500 border-b border-zinc-200 dark:border-zinc-700"
+              >
+                <th class="py-2 pr-3">ID</th>
+                <th class="py-2 pr-3">Etapa</th>
+                <th class="py-2 pr-3 text-right">Importe</th>
+                <th class="py-2 text-right">Probabilidad</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr
+                v-for="opportunity in funnel.oportunidades"
+                :key="opportunity.id"
+                :data-opportunity-id="opportunity.id"
+                class="border-b border-zinc-100 dark:border-zinc-800"
+              >
+                <td class="py-2 pr-3 font-mono text-xs">
+                  {{ opportunity.id }}
+                </td>
+                <td class="py-2 pr-3 font-mono text-xs">
+                  {{ opportunity.stageId }}
+                </td>
+                <td class="py-2 pr-3 text-right tabular-nums">
+                  {{ formatCurrency(opportunity.importe) }}
+                </td>
+                <td class="py-2 text-right tabular-nums">
+                  {{ opportunity.probabilidad ?? 50 }}%
+                </td>
+              </tr>
+            </tbody>
+          </table>
         </div>
       </Card>
     </template>
@@ -336,17 +397,23 @@
     <!-- ── Programados ── -->
     <template v-else-if="tab === 'programados'">
       <div class="mb-6 flex items-center justify-between flex-wrap gap-3">
-        <h2 class="text-2xl font-bold text-zinc-900 dark:text-zinc-100">Reportes Programados</h2>
+        <h2 class="text-2xl font-bold text-zinc-900 dark:text-zinc-100">
+          Reportes Programados
+        </h2>
         <Btn @click="openScheduleModal(null)" variant="primary" icon="plus">
           Nuevo Programado
         </Btn>
       </div>
 
       <Card class="p-6">
-        <div v-if="loadingSchedules" class="text-sm text-zinc-500">Cargando...</div>
+        <div v-if="loadingSchedules" class="text-sm text-zinc-500">
+          Cargando...
+        </div>
         <table v-else class="w-full text-sm">
           <thead>
-            <tr class="text-left text-zinc-500 border-b border-zinc-200 dark:border-zinc-700">
+            <tr
+              class="text-left text-zinc-500 border-b border-zinc-200 dark:border-zinc-700"
+            >
               <th class="py-2 pr-3">Nombre</th>
               <th class="py-2 pr-3">Tipo</th>
               <th class="py-2 pr-3">Formato</th>
@@ -369,23 +436,28 @@
                 <Badge color="blue" variant="pill">{{ s.reportType }}</Badge>
               </td>
               <td class="py-2 pr-3">
-                <Badge color="purple" variant="pill">{{ s.format.toUpperCase() }}</Badge>
+                <Badge color="purple" variant="pill">{{
+                  s.format.toUpperCase()
+                }}</Badge>
               </td>
               <td class="py-2 pr-3 font-mono text-xs">{{ s.cron }}</td>
               <td class="py-2 pr-3">{{ s.timezone }}</td>
               <td class="py-2 pr-3">
-                <span v-if="s.nextRunAt">{{ formatDateTime(s.nextRunAt) }}</span>
+                <span v-if="s.nextRunAt">{{
+                  formatDateTime(s.nextRunAt)
+                }}</span>
                 <span v-else class="text-zinc-400">—</span>
               </td>
               <td class="py-2 pr-3 text-sm">
-                <span v-if="s.recipients.length">{{ s.recipients.join(", ") }}</span>
+                <span v-if="s.recipients.length">{{
+                  s.recipients.join(", ")
+                }}</span>
                 <span v-else class="text-zinc-400">—</span>
               </td>
               <td class="py-2 pr-3">
-                <Badge
-                  :color="s.enabled ? 'green' : 'zinc'"
-                  variant="pill"
-                >{{ s.enabled ? 'Activo' : 'Inactivo' }}</Badge>
+                <Badge :color="s.enabled ? 'green' : 'zinc'" variant="pill">{{
+                  s.enabled ? "Activo" : "Inactivo"
+                }}</Badge>
               </td>
               <td class="py-2 text-right">
                 <div class="flex items-center justify-end gap-1">
@@ -418,7 +490,11 @@
             <tr v-if="!loadingSchedules && !schedules.length">
               <td colspan="9" class="py-8 text-center text-zinc-500">
                 <p class="mb-2">No hay reportes programados</p>
-                <Btn @click="openScheduleModal(null)" variant="primary" icon="plus">
+                <Btn
+                  @click="openScheduleModal(null)"
+                  variant="primary"
+                  icon="plus"
+                >
                   Crear el primero
                 </Btn>
               </td>
@@ -436,7 +512,9 @@
       >
         <template #title>
           <h2 class="text-xl font-bold mb-4">
-            {{ editingSchedule ? "Editar Programado" : "Nuevo Reporte Programado" }}
+            {{
+              editingSchedule ? "Editar Programado" : "Nuevo Reporte Programado"
+            }}
           </h2>
         </template>
         <form @submit.prevent="saveSchedule" class="space-y-4">
@@ -454,7 +532,7 @@
             <Select
               v-model="scheduleForm.reportType"
               :options="reportTypes"
-              @update:modelValue="v => scheduleForm.reportType = v"
+              @update:modelValue="(v) => (scheduleForm.reportType = v)"
               class="w-full"
             />
           </Field>
@@ -468,9 +546,12 @@
               placeholder='{"pipelineId": "uuid", "dateRange": "last_30_days"}'
               @input="validateConfig"
             />
-            <p v-if="configError" class="text-xs text-red-600 mt-1">{{ configError }}</p>
+            <p v-if="configError" class="text-xs text-red-600 mt-1">
+              {{ configError }}
+            </p>
             <p class="text-xs text-zinc-500 mt-1">
-              Configuración específica por tipo. Ej: funnel → pipelineId, dateRange; velocity → dateRange; forecast → monthsAhead
+              Configuración específica por tipo. Ej: funnel → pipelineId,
+              dateRange; velocity → dateRange; forecast → monthsAhead
             </p>
           </Field>
 
@@ -482,7 +563,7 @@
                 { value: 'excel', label: 'Excel (CSV)' },
                 { value: 'json', label: 'JSON' },
               ]"
-              @update:modelValue="v => scheduleForm.format = v"
+              @update:modelValue="(v) => (scheduleForm.format = v)"
               class="w-full"
             />
           </Field>
@@ -496,7 +577,8 @@
               placeholder="0 9 * * 1"
             />
             <p class="text-xs text-zinc-500 mt-1">
-              Formato: minuto hora día-mes mes día-semana. Ej: "0 9 * * 1" = cada lunes a las 9:00
+              Formato: minuto hora día-mes mes día-semana. Ej: "0 9 * * 1" =
+              cada lunes a las 9:00
             </p>
           </Field>
 
@@ -504,7 +586,7 @@
             <Select
               v-model="scheduleForm.timezone"
               :options="timezones"
-              @update:modelValue="v => scheduleForm.timezone = v"
+              @update:modelValue="(v) => (scheduleForm.timezone = v)"
               class="w-full"
             />
           </Field>
@@ -516,7 +598,9 @@
               class="w-full"
               placeholder="usuario@ejemplo.com, otro@ejemplo.com"
             />
-            <p class="text-xs text-zinc-500 mt-1">Deja vacío para no enviar por email</p>
+            <p class="text-xs text-zinc-500 mt-1">
+              Deja vacío para no enviar por email
+            </p>
           </Field>
 
           <Field label="Activo">
@@ -530,7 +614,9 @@
             </div>
           </Field>
 
-          <div class="flex gap-2 pt-4 border-t border-zinc-200 dark:border-zinc-700">
+          <div
+            class="flex gap-2 pt-4 border-t border-zinc-200 dark:border-zinc-700"
+          >
             <Btn
               type="button"
               variant="outline"
@@ -543,7 +629,13 @@
               class="flex-1"
               :disabled="savingSchedule || configError"
               :loading="savingSchedule"
-              >{{ savingSchedule ? "Guardando..." : (editingSchedule ? "Guardar" : "Crear") }}</Btn
+              >{{
+                savingSchedule
+                  ? "Guardando..."
+                  : editingSchedule
+                    ? "Guardar"
+                    : "Crear"
+              }}</Btn
             >
           </div>
         </form>
@@ -607,6 +699,8 @@ import { ref, computed, onMounted } from "vue";
 import axios from "axios";
 import Skeleton from "../components/Skeleton.vue";
 import Select from "../components/Select.vue";
+import ScopeFilters from "../components/ScopeFilters.vue";
+import { useAuthStore } from "../stores/auth";
 import { toast } from "../utils/toast";
 import Btn from "../components/Btn.vue";
 import Icon from "../components/Icon.vue";
@@ -640,6 +734,24 @@ const funnel = ref({
 });
 const pipelines = ref([]);
 const pipelineId = ref("");
+const authStore = useAuthStore();
+const actor = computed(() => authStore.user || {});
+const propietarios = ref([]);
+const defaultScope = (role) => {
+  if (role === "ventas") return "mio";
+  if (role === "gerencial") return "equipo";
+  return "grupo";
+};
+const alcance = ref(defaultScope(actor.value.role));
+const filtroPropietario = ref(
+  actor.value.role === "ventas" ? actor.value.id || "" : "",
+);
+const scopeParams = computed(() => ({
+  alcance: alcance.value || defaultScope(actor.value.role),
+  ...(filtroPropietario.value
+    ? { propietarioId: filtroPropietario.value }
+    : {}),
+}));
 const loading = ref(true);
 const mensual = ref([]);
 const vendedores = ref([]);
@@ -727,6 +839,12 @@ const loadSchedules = async () => {
 const openScheduleModal = (schedule) => {
   if (schedule) {
     editingSchedule.value = schedule;
+    alcance.value = schedule.config?.alcance || defaultScope(actor.value.role);
+    filtroPropietario.value =
+      actor.value.role === "ventas"
+        ? actor.value.id || ""
+        : schedule.config?.propietarioId || "";
+    pipelineId.value = schedule.config?.pipelineId || "";
     scheduleForm.value = {
       name: schedule.name,
       reportType: schedule.reportType,
@@ -764,10 +882,16 @@ const saveSchedule = async () => {
   if (configError.value) return;
   savingSchedule.value = true;
   try {
+    const config = {
+      ...JSON.parse(scheduleForm.value.configJson),
+      ...scopeParams.value,
+    };
+    if (pipelineId.value) config.pipelineId = pipelineId.value;
+    else delete config.pipelineId;
     const payload = {
       name: scheduleForm.value.name,
       reportType: scheduleForm.value.reportType,
-      config: JSON.parse(scheduleForm.value.configJson),
+      config,
       format: scheduleForm.value.format,
       cron: scheduleForm.value.cron,
       timezone: scheduleForm.value.timezone,
@@ -778,11 +902,14 @@ const saveSchedule = async () => {
       enabled: scheduleForm.value.enabled,
     };
     if (editingSchedule.value) {
-      await axios.put(`/api/reportes/schedule/${editingSchedule.value.id}`, payload);
-      toast.success("Reporte programado actualizado");
+      await axios.put(
+        `/api/reportes/schedule/${editingSchedule.value.id}`,
+        payload,
+      );
+      toast.exito("Reporte programado actualizado");
     } else {
       await axios.post("/api/reportes/schedule", payload);
-      toast.success("Reporte programado creado");
+      toast.exito("Reporte programado creado");
     }
     closeScheduleModal();
     await loadSchedules();
@@ -795,10 +922,11 @@ const saveSchedule = async () => {
 };
 
 const deleteSchedule = async (schedule) => {
-  if (!(await confirmar(`¿Eliminar el reporte programado "${schedule.name}"?`))) return;
+  if (!(await confirmar(`¿Eliminar el reporte programado "${schedule.name}"?`)))
+    return;
   try {
     await axios.delete(`/api/reportes/schedule/${schedule.id}`);
-    toast.success("Reporte programado eliminado");
+    toast.exito("Reporte programado eliminado");
     await loadSchedules();
   } catch (e) {
     console.error(e);
@@ -812,7 +940,7 @@ const runNow = async (schedule) => {
     // The backend doesn't have a "run now" endpoint yet, but we can trigger it
     // by temporarily updating the nextRunAt to now
     await axios.post(`/api/reportes/schedule/${schedule.id}/run`);
-    toast.success("Reporte ejecutado, se enviará en breve");
+    toast.exito("Reporte ejecutado, se enviará en breve");
   } catch (e) {
     console.error(e);
     toast.error("Error al ejecutar reporte");
@@ -841,7 +969,10 @@ const pct = (count) => {
 
 const loadTab = async () => {
   loading.value = true;
-  const params = pipelineId.value ? { pipelineId: pipelineId.value } : {};
+  const params = {
+    ...scopeParams.value,
+    ...(pipelineId.value ? { pipelineId: pipelineId.value } : {}),
+  };
   try {
     if (tab.value === "embudo") {
       const [fr, mr] = await Promise.all([
@@ -863,20 +994,20 @@ const loadTab = async () => {
       vendedores.value = data.vendedores || [];
     } else if (tab.value === "actividad") {
       const [ar, tr] = await Promise.all([
-        axios.get("/api/reportes/actividad"),
-        axios.get("/api/reportes/tareas"),
+        axios.get("/api/reportes/actividad", { params }),
+        axios.get("/api/reportes/tareas", { params }),
       ]);
       actividad.value = ar.data;
       tareas.value = tr.data;
     } else if (tab.value === "programados") {
       await loadSchedules();
     } else {
-      const { data } = await axios.get("/api/reportes/campanas");
+      const { data } = await axios.get("/api/reportes/campanas", { params });
       campanas.value = data.campanas || [];
     }
   } catch (e) {
     console.error(e);
-    toast.error("Error al cargar reportes");
+    toast.error(e.response?.data?.error || "Error al cargar reportes");
   } finally {
     loading.value = false;
   }
@@ -891,17 +1022,30 @@ const openMetabase = () => {
   window.open("http://localhost:3002", "_blank", "noopener");
 };
 
-const exportarPdf = () => {
-  window.print();
+const reportExportUrl = (format) => {
+  const params = new URLSearchParams({
+    ...scopeParams.value,
+    format,
+  });
+  if (pipelineId.value) params.set("pipelineId", pipelineId.value);
+  return `/api/reportes/embudo/export?${params.toString()}`;
 };
 
 onMounted(async () => {
   await loadCurrency();
   try {
-    const { data } = await axios.get("/api/pipelines");
-    pipelines.value = data.data || data;
-  } catch {
-    /* */
+    const [pipelinesResponse, ownersResponse] = await Promise.all([
+      axios.get("/api/pipelines"),
+      axios.get("/api/reportes/propietarios"),
+    ]);
+    pipelines.value = pipelinesResponse.data.data || pipelinesResponse.data;
+    propietarios.value = Array.isArray(ownersResponse.data)
+      ? ownersResponse.data
+      : ownersResponse.data.data || [];
+  } catch (e) {
+    toast.error(
+      e.response?.data?.error || "Error al cargar filtros de reportes",
+    );
   }
   await loadTab();
 });
