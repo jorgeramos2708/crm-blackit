@@ -277,6 +277,44 @@ describe("T005B2 ReportsService y schedules", () => {
     expect(persisted.rows[0]).toEqual({ enabled: false, next_run_at: null });
   });
 
+  it("dos workers reclaman una sola ejecución del mismo schedule", async () => {
+    scheduleId = randomUUID();
+    await pool.query(
+      `INSERT INTO report_schedules(id, tenant_id, user_id, name, report_type, config, format, cron, timezone, recipients, enabled, next_run_at)
+       VALUES ($1, $2, $3, $4, 'velocity', '{}'::jsonb, 'json', '0 9 * * *', 'UTC', '[]'::jsonb, true, now())`,
+      [scheduleId, tenantId, managerId, `${tag}-schedule-lock`],
+    );
+    const execute = vi
+      .spyOn(ReportSchedulerService, "executeSchedule")
+      .mockImplementation(async () => {
+        await new Promise((resolve) => setTimeout(resolve, 150));
+      });
+    await Promise.all([
+      ReportSchedulerService.processDueSchedules(),
+      ReportSchedulerService.processDueSchedules(),
+    ]);
+    expect(execute).toHaveBeenCalledTimes(1);
+  });
+
+  it("protege también el CSV manual de etapas contra formula injection", async () => {
+    vi.restoreAllMocks();
+    const csv = await ReportSchedulerService.generateExcel(
+      { format: "excel" },
+      {
+        stages: [
+          {
+            stageName: "=FORMULA",
+            entered: 1,
+            exited: 0,
+            conversionRate: 0,
+            avgDaysInStage: 1,
+          },
+        ],
+      },
+    );
+    expect(csv.toString()).toContain("'=FORMULA");
+  });
+
   it("serializa los mismos IDs e importes de oportunidades en CSV y PDF", async () => {
     const snapshot = {
       stages: [],

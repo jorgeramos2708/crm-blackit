@@ -292,6 +292,49 @@ async function writableOperationalResource<T extends { id: string }>(
   return findOperationalResource(rows, kind, operationalActor(req));
 }
 
+async function readImportRows(
+  req: FastifyRequest,
+  res: FastifyReply,
+): Promise<Record<string, string>[] | null> {
+  let file: any;
+  try {
+    file = await (req as any).file();
+  } catch {
+    await res
+      .code(400)
+      .send({ error: "Archivo requerido (campo file, multipart)" });
+    return null;
+  }
+  if (!file) {
+    await res.code(400).send({ error: "Archivo requerido (campo file)" });
+    return null;
+  }
+  const { rows } = parseCsv((await file.toBuffer()).toString("utf8"));
+  if (!rows.length) {
+    await res.code(400).send({ error: "CSV vacío o sin cabeceras" });
+    return null;
+  }
+  if (rows.length > 5000) {
+    await res.code(400).send({ error: "Máximo 5000 filas" });
+    return null;
+  }
+  return rows;
+}
+
+function requireBulkAccess(req: FastifyRequest, res: FastifyReply): boolean {
+  if (
+    isAuthScopeV2Enabled() &&
+    !canPerformScopeAction(operationalActor(req), "bulk")
+  ) {
+    void res.code(403).send({
+      error: "Acción masiva no permitida para este rol",
+      code: "FORBIDDEN",
+    });
+    return false;
+  }
+  return true;
+}
+
 interface AutomatizacionParams {
   id: string;
 }
@@ -3954,15 +3997,14 @@ export async function registerAuthRoutes(app: FastifyInstance) {
         conditions.push(eq(oportunidades.propietarioId, query.propietarioId));
       }
       if (isAuthScopeV2Enabled()) {
-        const scope = await resolveVisibilityScope(
-          pool,
-          {
-            id: req.user!.id,
-            role: req.user!.role,
-            tenantId: req.tenantId || "",
-          },
-          query,
-        );
+        const actor = operationalActor(req);
+        if (!canPerformScopeAction(actor, "bulk")) {
+          return res.code(403).send({
+            error: "Acción masiva no permitida para este rol",
+            code: "FORBIDDEN",
+          });
+        }
+        const scope = await resolveVisibilityScope(pool, actor, query);
         conditions.push(
           buildOwnerVisibilityCondition(oportunidades.propietarioId, scope),
         );
@@ -4012,6 +4054,117 @@ export async function registerAuthRoutes(app: FastifyInstance) {
           rows,
         ),
       );
+    });
+
+    app.post("/api/oportunidades/import", async (req, res) => {
+      if (!requireBulkAccess(req, res)) return;
+      const rows = await readImportRows(req, res);
+      if (!rows) return;
+      const actor = operationalActor(req);
+      const scopeV2 = isAuthScopeV2Enabled();
+      let created = 0;
+      const errors: string[] = [];
+      for (let i = 0; i < rows.length; i++) {
+        const row = rows[i];
+        try {
+          for (const field of [
+            "nombre",
+            "pipelineId",
+            "stageId",
+            "empresaId",
+          ]) {
+            if (!row[field]?.trim()) throw new Error(`${field} es obligatorio`);
+          }
+          const company = await empresaParaContacto(row.empresaId, req);
+          if (!company)
+            throw new Error("Empresa no encontrada o fuera de alcance");
+          const [stage] = await db
+            .select()
+            .from(pipelineStages)
+            .where(
+              and(
+                eq(pipelineStages.id, row.stageId),
+                eq(pipelineStages.pipelineId, row.pipelineId),
+              ),
+            )
+            .limit(1);
+          if (!stage) throw new Error("La etapa no pertenece al pipeline");
+          if (!stage.activo) throw new Error("La etapa está inactiva");
+          if (row.contactoId) {
+            const contactConditions = [
+              eq(contactos.id, row.contactoId),
+              eq(contactos.tenantId, actor.tenantId),
+            ];
+            if (scopeV2)
+              contactConditions.push(...(await contactScopeConditions(req)));
+            const [contact] = await db
+              .select({ id: contactos.id, empresaId: contactos.empresaId })
+              .from(contactos)
+              .where(and(...contactConditions))
+              .limit(1);
+            if (!contact)
+              throw new Error("Contacto no encontrado o fuera de alcance");
+            if (contact.empresaId !== row.empresaId) {
+              throw new Error(
+                "El contacto no pertenece a la empresa seleccionada",
+              );
+            }
+          }
+          let propietarioId = actor.id;
+          if (scopeV2) {
+            const scopedOwner = await resolveCreateOwner(
+              pool,
+              actor,
+              row.propietarioId || undefined,
+            );
+            if (!scopedOwner) {
+              throw new Error(
+                "Propietario inactivo, de otro tenant o fuera de alcance",
+              );
+            }
+            propietarioId = scopedOwner;
+          }
+          const importe = Number(row.importe || 0);
+          const probabilidad = Number(row.probabilidad || 50);
+          if (!Number.isFinite(importe) || importe < 0) {
+            throw new Error("importe inválido");
+          }
+          if (
+            !Number.isFinite(probabilidad) ||
+            probabilidad < 0 ||
+            probabilidad > 100
+          ) {
+            throw new Error("probabilidad inválida");
+          }
+          await db.insert(oportunidades).values({
+            nombre: row.nombre.trim(),
+            descripcion: row.descripcion || null,
+            pipelineId: row.pipelineId,
+            stageId: row.stageId,
+            contactoId: row.contactoId || null,
+            empresaId: row.empresaId,
+            esPrincipal: ["true", "1", "si", "sí"].includes(
+              (row.esPrincipal || "").toLowerCase(),
+            ),
+            propietarioId,
+            importe,
+            importeManual: importe,
+            probabilidad,
+            fechaCierreEstimada: row.fechaCierreEstimada
+              ? new Date(row.fechaCierreEstimada)
+              : null,
+          });
+          created++;
+        } catch (error: any) {
+          errors.push(`Línea ${i + 2}: ${error?.message || "error"}`);
+        }
+      }
+      return {
+        created,
+        updated: 0,
+        errors: errors.slice(0, 50),
+        totalErrors: errors.length,
+      };
     });
 
     // Bulk Actions - Oportunidades
@@ -4503,12 +4656,14 @@ export async function registerAuthRoutes(app: FastifyInstance) {
     app.get("/api/contactos/export", async (req, res) => {
       const conditions = [];
       if (isAuthScopeV2Enabled()) {
-        conditions.push(
-          ...(await contactScopeConditions(
-            req,
-            (req.query as { alcance?: string }).alcance,
-          )),
-        );
+        const actor = operationalActor(req);
+        if (!canPerformScopeAction(actor, "bulk")) {
+          return res.code(403).send({
+            error: "Acción masiva no permitida para este rol",
+            code: "FORBIDDEN",
+          });
+        }
+        conditions.push(...(await contactScopeConditions(req, req.query)));
       }
       const data = await db
         .select()
@@ -4558,13 +4713,9 @@ export async function registerAuthRoutes(app: FastifyInstance) {
       const errors: string[] = [];
       const scopeV2 = isAuthScopeV2Enabled();
       const actor = operationalActor(req);
-      if (
-        scopeV2 &&
-        !canPerformScopeAction(actor, "create") &&
-        !canPerformScopeAction(actor, "update")
-      ) {
+      if (scopeV2 && !canPerformScopeAction(actor, "bulk")) {
         return res.code(403).send({
-          error: "Acción no permitida para este rol",
+          error: "Acción masiva no permitida para este rol",
           code: "FORBIDDEN",
         });
       }
@@ -5392,11 +5543,18 @@ export async function registerAuthRoutes(app: FastifyInstance) {
       },
     );
 
-    app.post("/api/companies", async (req, res) => {
-      const { custom: customInput, ...rest } = req.body as any;
+    async function createCommercialCompany(
+      req: FastifyRequest,
+      input: Record<string, any>,
+    ): Promise<{
+      status: number;
+      body: any;
+      company?: typeof companies.$inferSelect;
+    }> {
+      const { custom: customInput, ...rest } = input;
       delete (rest as any).tenantId;
       if (typeof rest.nombre !== "string" || !rest.nombre.trim()) {
-        return res.code(400).send({ error: "nombre es obligatorio" });
+        return { status: 400, body: { error: "nombre es obligatorio" } };
       }
       rest.nombre = rest.nombre.trim();
       let propietarioId = req.user!.id;
@@ -5407,26 +5565,36 @@ export async function registerAuthRoutes(app: FastifyInstance) {
           rest.propietarioId,
         );
         if (!scopedOwner) {
-          return res.code(403).send({
-            error: "Propietario fuera de alcance o acción no permitida",
-            code: "FORBIDDEN",
-          });
+          return {
+            status: 403,
+            body: {
+              error: "Propietario fuera de alcance o acción no permitida",
+              code: "FORBIDDEN",
+            },
+          };
         }
         propietarioId = scopedOwner;
       }
       const { custom, errors } = await sanitizeCustom("empresa", customInput);
-      if (errors.length)
-        return res.code(400).send({ error: errors.join("; ") });
+      if (errors.length) {
+        return { status: 400, body: { error: errors.join("; ") } };
+      }
       const [company] = await db
         .insert(companies)
         .values({
           ...rest,
+          nombre: rest.nombre,
           propietarioId,
           tenantId: req.tenantId ?? "default",
           custom,
         })
         .returning();
-      return res.code(201).send(company);
+      return { status: 201, body: company, company };
+    }
+
+    app.post("/api/companies", async (req, res) => {
+      const created = await createCommercialCompany(req, req.body as any);
+      return res.code(created.status).send(created.body);
     });
 
     app.get(
@@ -5687,12 +5855,14 @@ export async function registerAuthRoutes(app: FastifyInstance) {
     app.get("/api/companies/export", async (req, res) => {
       const conditions = [];
       if (isAuthScopeV2Enabled()) {
-        conditions.push(
-          ...(await companyScopeConditions(
-            req,
-            (req.query as { alcance?: string }).alcance,
-          )),
-        );
+        const actor = operationalActor(req);
+        if (!canPerformScopeAction(actor, "bulk")) {
+          return res.code(403).send({
+            error: "Acción masiva no permitida para este rol",
+            code: "FORBIDDEN",
+          });
+        }
+        conditions.push(...(await companyScopeConditions(req, req.query)));
       }
       const data = await db
         .select()
@@ -5722,6 +5892,86 @@ export async function registerAuthRoutes(app: FastifyInstance) {
         ),
       );
     });
+
+    app.post("/api/companies/import", async (req, res) => {
+      if (!requireBulkAccess(req, res)) return;
+      const rows = await readImportRows(req, res);
+      if (!rows) return;
+      let created = 0;
+      const errors: string[] = [];
+      for (let i = 0; i < rows.length; i++) {
+        try {
+          const result = await createCommercialCompany(req, rows[i]);
+          if (result.status !== 201) {
+            throw new Error(result.body.error || "No se pudo crear");
+          }
+          created++;
+        } catch (error: any) {
+          errors.push(`Línea ${i + 2}: ${error?.message || "error"}`);
+        }
+      }
+      return {
+        created,
+        updated: 0,
+        errors: errors.slice(0, 50),
+        totalErrors: errors.length,
+      };
+    });
+
+    app.post(
+      "/api/companies/bulk",
+      async (
+        req: FastifyRequest<{
+          Body: { ids: string[]; action: string; payload: any };
+        }>,
+        res,
+      ) => {
+        if (!requireBulkAccess(req, res)) return;
+        const { ids, action, payload } = req.body;
+        if (!Array.isArray(ids) || !ids.length) {
+          return {
+            succeeded: [],
+            failed: [{ id: "", error: "No IDs provided" }],
+          };
+        }
+        if (action !== "assign") {
+          return res.code(400).send({ error: `Unknown action: ${action}` });
+        }
+        const actor = operationalActor(req);
+        const scopeV2 = isAuthScopeV2Enabled();
+        const scopeConditions = scopeV2
+          ? await companyScopeConditions(req)
+          : [eq(companies.tenantId, actor.tenantId || "default")];
+        const ownerId = payload?.propietarioId ?? payload?.assignedTo;
+        const succeeded: string[] = [];
+        const failed: { id: string; error: string }[] = [];
+        for (const id of ids) {
+          try {
+            if (ownerId === undefined) {
+              throw new Error("payload.propietarioId requerido");
+            }
+            if (scopeV2 && !(await canAssignOwner(pool, actor, ownerId))) {
+              throw new Error(
+                "Propietario inactivo, de otro tenant o fuera de alcance",
+              );
+            }
+            const updated = await db
+              .update(companies)
+              .set({ propietarioId: ownerId, updatedAt: new Date() })
+              .where(and(eq(companies.id, id), ...scopeConditions))
+              .returning({ id: companies.id });
+            if (!updated.length) throw new Error("No encontrado o sin acceso");
+            succeeded.push(id);
+          } catch (error) {
+            failed.push({
+              id,
+              error: error instanceof Error ? error.message : "Unknown error",
+            });
+          }
+        }
+        return { succeeded, failed };
+      },
+    );
 
     // Campos personalizados: lectura para todos, gestión solo admin
     app.get(

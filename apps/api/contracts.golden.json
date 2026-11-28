@@ -128,6 +128,8 @@
     "POST /api/automatizaciones",
     "POST /api/companies",
     "POST /api/companies/:id/contacts",
+    "POST /api/companies/bulk",
+    "POST /api/companies/import",
     "POST /api/contact-lists",
     "POST /api/contact-lists/:id/members",
     "POST /api/contactos",
@@ -149,6 +151,7 @@
     "POST /api/microsoft/vincular",
     "POST /api/oportunidades",
     "POST /api/oportunidades/bulk",
+    "POST /api/oportunidades/import",
     "POST /api/pipeline-stages",
     "POST /api/pipelines",
     "POST /api/presupuestos",
@@ -190,7 +193,7 @@
     "PUT /api/users/:id",
     "PUT /api/users/:id/permisos"
   ],
-  "routeCount": 189,
+  "routeCount": 192,
   "schema": {
     "tenants": {
       "exportName": "tenants",

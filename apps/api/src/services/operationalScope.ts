@@ -153,14 +153,19 @@ export async function findOperationalResource<T extends { id: string }>(
   return (await filterOperationalResources(rows, kind, actor))[0] || null;
 }
 
-export async function filterMailingContacts<T extends { tenantId: string }>(
-  actor: AuthenticatedScopeActor,
-  contacts: T[],
-): Promise<T[]> {
-  // Los contactos no tienen propietario hasta T007. No se inventa uno a partir
-  // de una lista, secuencia, campaña o automatización.
-  if (!canUseOperationalChannel(actor, "read") || !isAdminRole(actor.role)) {
-    return [];
-  }
-  return contacts.filter((contact) => contact.tenantId === actor.tenantId);
+export async function filterMailingContacts<
+  T extends { tenantId: string; propietarioId?: string | null },
+>(actor: AuthenticatedScopeActor, contacts: T[]): Promise<T[]> {
+  if (!canUseOperationalChannel(actor, "read")) return [];
+  const scope = await resolveVisibilityScope(pool, actor);
+  return contacts.filter((contact) => {
+    if (contact.tenantId !== actor.tenantId) return false;
+    if (scope.ownerIds) {
+      return (
+        contact.propietarioId != null &&
+        scope.ownerIds.includes(contact.propietarioId)
+      );
+    }
+    return contact.propietarioId != null || scope.includeUnassigned;
+  });
 }

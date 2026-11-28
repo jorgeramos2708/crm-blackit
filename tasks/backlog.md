@@ -2,27 +2,28 @@
 
 ## In Progress
 
-_Vacío._
-
-## Ready
-
-### T013 — Masivos y mailing autorizados
-
-- **Owner:** Donatello + Splinter
-- **Aceptación:** CSV seguro y scoped, asignación limitada, workers revalidan rol/jerarquía/estado y no duplican envíos.
-- **Dependencias:** T012. **Estimación:** L.
-
 ### T014 — Integración y release candidate
 
 - **Owner:** Raphael + Splinter
 - **Aceptación:** suites/E2E/axe/restore/concurrencia verdes, flag y rollback ensayados, RELEASE y riesgos aprobados.
 - **Dependencias:** T001–T013. **Estimación:** L.
 
+## Ready
+
+_Vacío._
+
 ## Review
 
 _Vacío._
 
 ## Done
+
+### T013 — Masivos y mailing autorizados
+
+- **Owner:** Donatello + Splinter
+- **Aceptación:** CSV seguro y scoped, asignación limitada, workers revalidan rol/jerarquía/estado y no duplican envíos.
+- **Dependencias:** T012. **Estimación:** L.
+- **Evidencia:** `tasks/evidence/T013.md`; API 207/207, verificación posterior 22/22, contratos 192 rutas, build y Prettier verdes. Flag OFF; E2E y concurrencia de procesos desplegados quedan para T014.
 
 ### T012 — Comentarios y reportes por alcance
 

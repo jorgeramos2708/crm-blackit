@@ -179,10 +179,35 @@ export class ReportSchedulerService {
       );
 
     for (const schedule of dueSchedules) {
+      const client = await pool.connect();
       try {
-        await this.executeSchedule(schedule as unknown as ReportScheduleData);
+        await client.query("BEGIN");
+        const lock = await client.query<{ locked: boolean }>(
+          "SELECT pg_try_advisory_xact_lock(hashtext($1)) AS locked",
+          [`report-schedule:${schedule.id}`],
+        );
+        if (!lock.rows[0]?.locked) continue;
+        const [current] = await db
+          .select()
+          .from(reportSchedules)
+          .where(eq(reportSchedules.id, schedule.id))
+          .limit(1);
+        if (
+          !current?.enabled ||
+          !current.nextRunAt ||
+          current.nextRunAt > now
+        ) {
+          continue;
+        }
+        await this.executeSchedule(current as unknown as ReportScheduleData);
       } catch (error) {
         console.error(`Error executing schedule ${schedule.id}:`, error);
+      } finally {
+        try {
+          await client.query("ROLLBACK");
+        } finally {
+          client.release();
+        }
       }
     }
   }
@@ -634,14 +659,22 @@ export class ReportSchedulerService {
         "utf-8",
       );
     }
-    let csv = "";
     if (reportData.stages) {
-      csv = "Stage,Entered,Exited,Conversion %,Avg Days\n";
-      reportData.stages.forEach((s: any) => {
-        csv += `${s.stageName},${s.entered || 0},${s.exited || 0},${s.conversionRate || 0}%,${s.avgDaysInStage || 0}\n`;
-      });
+      return Buffer.from(
+        toCsv(
+          ["Stage", "Entered", "Exited", "Conversion %", "Avg Days"],
+          reportData.stages.map((s: any) => ({
+            Stage: s.stageName,
+            Entered: s.entered || 0,
+            Exited: s.exited || 0,
+            "Conversion %": `${s.conversionRate || 0}%`,
+            "Avg Days": s.avgDaysInStage || 0,
+          })),
+        ),
+        "utf-8",
+      );
     }
-    return Buffer.from(csv, "utf-8");
+    return Buffer.from("", "utf-8");
   }
 
   static async sendReportEmail(

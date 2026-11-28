@@ -1,4 +1,4 @@
-import { db } from "../db/index.js";
+import { db, pool } from "../db/index.js";
 import {
   contactListMembers,
   contactLists,
@@ -6,6 +6,7 @@ import {
   emailCampaigns,
   emailSubscriptions,
   emailTemplates,
+  emailTracking,
 } from "../db/schema.js";
 import { and, eq, inArray } from "drizzle-orm";
 import { sendEmail } from "./email.js";
@@ -68,7 +69,7 @@ async function eligibleContactIds(
   return eligible;
 }
 
-export async function sendCampaignEmail(
+async function sendCampaignEmailLocked(
   campaignId: string,
   options: CampaignSendOptions = {},
 ): Promise<{ ok: true; sent: number; failed: number }> {
@@ -156,6 +157,18 @@ export async function sendCampaignEmail(
   let failed = 0;
   for (const contact of recipients) {
     if (!contact.email) continue;
+    const [alreadySent] = await db
+      .select({ id: emailTracking.id })
+      .from(emailTracking)
+      .where(
+        and(
+          eq(emailTracking.campaignId, campaign.id),
+          eq(emailTracking.contactoId, contact.id),
+          eq(emailTracking.tipo, "sent"),
+        ),
+      )
+      .limit(1);
+    if (alreadySent) continue;
     if (execution) {
       // No se reutiliza el actor ni una suscripción cacheada entre destinatarios.
       execution = await resolveOperationalExecution(
@@ -234,4 +247,25 @@ export async function sendCampaignEmail(
     })
     .where(eq(emailCampaigns.id, campaign.id));
   return { ok: true, sent, failed };
+}
+
+export async function sendCampaignEmail(
+  campaignId: string,
+  options: CampaignSendOptions = {},
+): Promise<{ ok: true; sent: number; failed: number }> {
+  const client = await pool.connect();
+  try {
+    await client.query("BEGIN");
+    // Un solo worker ejecuta una campaña; el tracking por contacto cubre crashes/reintentos.
+    await client.query("SELECT pg_advisory_xact_lock(hashtext($1))", [
+      `email-campaign:${campaignId}`,
+    ]);
+    return await sendCampaignEmailLocked(campaignId, options);
+  } finally {
+    try {
+      await client.query("ROLLBACK");
+    } finally {
+      client.release();
+    }
+  }
 }

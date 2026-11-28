@@ -320,41 +320,35 @@ describe("T005A oportunidades con AUTH_SCOPE_V2", () => {
     }
   });
 
-  it("export aplica exactamente el alcance de Gerencial y Ventas", async () => {
+  it("export aplica exactamente el alcance de Gerencial y bloquea masivos de Ventas", async () => {
     process.env.AUTH_SCOPE_V2 = "true";
     const { manager, sales } = await createVisibilityFixture();
 
-    for (const [actor, visible, hidden] of [
-      [
-        manager,
-        ["manager", "descendant"],
-        ["other-manager", "other-sales", "cross-tenant", "unassigned"],
-      ],
-      [
-        sales,
-        ["descendant"],
-        [
-          "manager",
-          "other-manager",
-          "other-sales",
-          "cross-tenant",
-          "unassigned",
-        ],
-      ],
-    ] as const) {
-      const response = await app.inject({
-        method: "GET",
-        url: "/api/oportunidades/export?alcance=equipo",
-        headers: { cookie: cookie(actor) },
-      });
-      expect(response.statusCode, response.body).toBe(200);
-      for (const label of visible) {
-        expect(response.body).toContain(`${tag}-${label}`);
-      }
-      for (const label of hidden) {
-        expect(response.body).not.toContain(`${tag}-${label}`);
-      }
+    const response = await app.inject({
+      method: "GET",
+      url: "/api/oportunidades/export?alcance=equipo",
+      headers: { cookie: cookie(manager) },
+    });
+    expect(response.statusCode, response.body).toBe(200);
+    for (const label of ["manager", "descendant"]) {
+      expect(response.body).toContain(`${tag}-${label}`);
     }
+    for (const label of [
+      "other-manager",
+      "other-sales",
+      "cross-tenant",
+      "unassigned",
+    ]) {
+      expect(response.body).not.toContain(`${tag}-${label}`);
+    }
+
+    const denied = await app.inject({
+      method: "GET",
+      url: "/api/oportunidades/export?alcance=equipo",
+      headers: { cookie: cookie(sales) },
+    });
+    expect(denied.statusCode, denied.body).toBe(403);
+    expect(denied.body).not.toContain(`${tag}-descendant`);
   });
 
   it("create valida asignación por rama y Ventas siempre queda como propietario", async () => {

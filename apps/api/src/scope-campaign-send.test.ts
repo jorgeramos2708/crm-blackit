@@ -223,6 +223,33 @@ describe("T005B2 envío de campañas", () => {
     expect(sendEmail).not.toHaveBeenCalled();
   });
 
+  it("usa owners reales y no duplica destinatarios con dos workers o reintento", async () => {
+    await withLegacyCommercialRows(pool, async (client) => {
+      await client.query(
+        "UPDATE contactos SET propietario_id = $1 WHERE id = $2",
+        [managerId, contacts.confirmed],
+      );
+    });
+    const options = { actorId: managerId, tenantId };
+    const results = await Promise.all([
+      sendCampaignEmail(managerCampaignId, options),
+      sendCampaignEmail(managerCampaignId, options),
+    ]);
+    expect(results[0].sent + results[1].sent).toBe(1);
+    expect(sendEmail).toHaveBeenCalledTimes(1);
+
+    await pool.query(
+      "INSERT INTO email_tracking(id, campaign_id, contacto_id, tipo, metadata) VALUES ($1, $2, $3, 'sent', '{}'::jsonb)",
+      [randomUUID(), managerCampaignId, contacts.confirmed],
+    );
+    await pool.query(
+      "UPDATE email_campaigns SET estado = 'borrador' WHERE id = $1",
+      [managerCampaignId],
+    );
+    await sendCampaignEmail(managerCampaignId, options);
+    expect(sendEmail).toHaveBeenCalledTimes(1);
+  });
+
   it("mantiene el comportamiento legacy con flag OFF y sin contexto nuevo", async () => {
     process.env.AUTH_SCOPE_V2 = "false";
     const expected = await pool.query(

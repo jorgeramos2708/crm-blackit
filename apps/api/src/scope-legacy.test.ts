@@ -193,7 +193,9 @@ describe("T005A contactos y companies legado sin owner", () => {
           url: path,
           headers: { cookie: cookie(actor) },
         });
-        expect(exported.statusCode, exported.body).toBe(200);
+        expect(exported.statusCode, exported.body).toBe(
+          actor.role === "gerencial" ? 200 : 403,
+        );
         expect(exported.body).not.toContain(tag);
       }
     }
