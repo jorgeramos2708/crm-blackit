@@ -1,11 +1,27 @@
 import { ref } from "vue";
 import axios from "axios";
 
-// Marca del despliegue (nombre, color, logo, fondo, tema). Defaults = Varko.
+// Marca del despliegue (nombre, color, logo, fondo, tema). Defaults = Blackit.
+const NOMBRE_BLACKIT = "Blackit";
+const LOGO_BLACKIT = "/blackit-logo.png";
+
+function esNombreLegacy(nombre) {
+  return !nombre || /^Varko(?:\s+CRM)?$/i.test(nombre);
+}
+
+function esLogoLegacy(logo) {
+  if (!logo) return true;
+  try {
+    return /Varko|logo-varko/i.test(decodeURIComponent(logo));
+  } catch {
+    return /Varko|logo-varko/i.test(logo);
+  }
+}
+
 export const marca = ref({
-  nombre: "Varko",
+  nombre: NOMBRE_BLACKIT,
   color: "",
-  logo: "",
+  logo: LOGO_BLACKIT,
   fondo: "",
   tema: { fondo: "#f3f6fb", panel: "#e9eef6" },
 });
@@ -14,9 +30,9 @@ export async function loadMarca() {
   try {
     const { data } = await axios.get("/api/ajustes/marca");
     marca.value = {
-      nombre: data.nombre || "Varko",
+      nombre: esNombreLegacy(data.nombre) ? NOMBRE_BLACKIT : data.nombre,
       color: data.color || "",
-      logo: data.logo || "",
+      logo: esLogoLegacy(data.logo) ? LOGO_BLACKIT : data.logo,
       fondo: data.fondo || "",
       tema: data.tema || { fondo: "#f3f6fb", panel: "#e9eef6" },
     };
@@ -53,7 +69,7 @@ export function applyMarca() {
         );
         // Activa el override completo ([data-theme-custom] deriva --brand,
         // --brand-hover y --brand-light de --marca). Solo con color: sin él,
-        // var(--marca) quedaría inválido y se perdería el azul Varko.
+        // var(--marca) quedaría inválido y se perdería el color base.
         root.setAttribute("data-theme-custom", "");
       } else {
         root.style.removeProperty("--marca");

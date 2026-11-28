@@ -24,34 +24,11 @@
             :class="collapsed ? 'flex-col gap-2' : 'h-full'"
           >
             <img
-              v-if="marca.logo"
-              :src="marca.logo"
-              alt="logo"
-              class="h-9 w-9 flex-shrink-0 rounded-xl object-cover"
+              :src="marca.logo || '/blackit-logo.png'"
+              :alt="marca.nombre"
+              class="flex-shrink-0 rounded-lg bg-black object-contain object-left"
+              :class="collapsed ? 'h-12 w-12' : 'h-14 w-[150px]'"
             />
-            <span
-              v-else
-              class="flex h-9 w-9 flex-shrink-0 items-center justify-center rounded-xl text-base font-bold"
-              style="
-                background: linear-gradient(
-                  135deg,
-                  var(--brand),
-                  var(--brand-hover)
-                );
-                color: #fff;
-              "
-              >{{ (marca.nombre || "V").charAt(0).toUpperCase() }}</span
-            >
-            <div v-if="!collapsed" class="min-w-0 flex-1">
-              <p
-                class="sidebar-brand-name truncate text-[15px] font-semibold leading-5"
-              >
-                {{ marca.nombre }}
-              </p>
-              <p class="sidebar-brand-tag truncate text-xs">
-                Espacio de trabajo
-              </p>
-            </div>
             <Tooltip
               :content="collapsed ? 'Expandir menú' : 'Contraer menú'"
               side="right"
@@ -219,19 +196,10 @@
         <template #header>
           <div class="flex min-w-0 items-center gap-3">
             <img
-              v-if="marca.logo"
-              :src="marca.logo"
-              alt="logo"
-              class="h-9 w-9 rounded-xl object-cover"
+              :src="marca.logo || '/blackit-logo.png'"
+              :alt="marca.nombre"
+              class="h-14 w-[150px] rounded-lg bg-black object-contain object-left"
             />
-            <span
-              v-else
-              class="flex h-9 w-9 items-center justify-center rounded-xl bg-zinc-900 text-zinc-50 dark:bg-zinc-100 dark:text-zinc-900 text-base font-bold"
-              >{{ (marca.nombre || "C").charAt(0).toUpperCase() }}</span
-            >
-            <p class="flex-1 truncate text-[15px] font-semibold">
-              {{ marca.nombre }}
-            </p>
           </div>
         </template>
         <nav class="p-3">

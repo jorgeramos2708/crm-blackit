@@ -23,27 +23,12 @@
     <!-- Brand Header -->
     <header class="sidebar-header">
       <div class="brand-container">
-        <div
-          v-if="marca.logo"
-          :class="['brand-logo', { 'brand-logo-collapsed': collapsed }]"
-        >
-          <img :src="marca.logo" alt="" class="logo-img" />
-          <span v-if="!collapsed" class="brand-text">
-            <span class="brand-name">{{ marca.nombre }}</span>
-            <span class="brand-tagline">Workspace</span>
-          </span>
-        </div>
-        <div
-          v-else
-          :class="['brand-logo-fallback', { 'brand-logo-fallback-collapsed': collapsed }]"
-        >
-          <div class="logo-avatar">
-            {{ (marca.nombre || "C").charAt(0).toUpperCase() }}
-          </div>
-          <span v-if="!collapsed" class="brand-text">
-            <span class="brand-name">{{ marca.nombre }}</span>
-            <span class="brand-tagline">Workspace</span>
-          </span>
+        <div :class="['brand-logo', { 'brand-logo-collapsed': collapsed }]">
+          <img
+            :src="marca.logo || '/blackit-logo.png'"
+            :alt="marca.nombre"
+            class="brand-logo-image"
+          />
         </div>
 
         <button
@@ -560,6 +545,21 @@ function handleOutsideClick(e) {
 
 .logo-img {
   @apply object-cover;
+}
+
+.brand-logo-image {
+  width: 150px;
+  height: 56px;
+  flex-shrink: 0;
+  border-radius: var(--radius-lg);
+  background: #000;
+  object-fit: contain;
+  object-position: left center;
+}
+
+.brand-logo-collapsed .brand-logo-image {
+  width: 48px;
+  height: 48px;
 }
 
 .logo-avatar {

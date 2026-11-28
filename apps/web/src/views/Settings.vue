@@ -1038,7 +1038,7 @@ const marcaMsg = ref("");
 const showPreview = ref(false);
 const temasPreset = [
   {
-    nombre: "Varko",
+    nombre: "Blackit",
     fondo: "#f3f6fb",
     panel: "#e9eef6",
     primario: "#1d4ed8",

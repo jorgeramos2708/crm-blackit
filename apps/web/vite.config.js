@@ -13,11 +13,11 @@ export default defineConfig(({ mode }) => {
         : [
             VitePWA({
               registerType: "autoUpdate",
-              includeAssets: ["icon.svg", "favicon.ico"],
+              includeAssets: ["icon.svg", "favicon.ico", "blackit-logo.png"],
               manifest: {
-                name: "Varko CRM",
-                short_name: "Varko",
-                description: "Varko CRM de ventas, contactos y pipeline",
+                name: "Blackit CRM",
+                short_name: "Blackit",
+                description: "Blackit CRM de ventas, contactos y pipeline",
                 lang: "es",
                 start_url: "/",
                 scope: "/",

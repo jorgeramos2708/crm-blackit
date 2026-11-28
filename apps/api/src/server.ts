@@ -22,7 +22,7 @@ await app.register(import("@fastify/swagger"), {
     info: {
       title: "CRM API",
       description: "API del CRM (single-tenant por despliegue)",
-      version: "1.0.0",
+      version: "1.1.9",
     },
     components: {
       securitySchemes: {

@@ -21,11 +21,11 @@
         <!-- Brand Header -->
         <header class="login-header">
           <img
-            src="/logo-varko-hex.svg"
-            alt="Varko CRM"
+            :src="marca.logo || '/blackit-logo.png'"
+            :alt="marca.nombre"
             class="login-lockup"
           />
-          <h1 class="sr-only">{{ marca.nombre }} CRM</h1>
+          <h1 class="sr-only">{{ marca.nombre }}</h1>
           <p class="login-tagline">Inicia sesión para continuar</p>
         </header>
 
@@ -172,7 +172,7 @@
         <!-- Footer -->
         <footer class="login-footer">
           <p>¿No tienes cuenta? <a href="#" class="footer-link">Contacta a tu administrador</a></p>
-          <p class="version">v1.0.0</p>
+          <p class="version">v1.1.9</p>
         </footer>
       </div>
     </div>
