@@ -155,7 +155,7 @@
               :begin="`${i * delay}ms`"
               fill="freeze"
               calcMode="spline"
-              keySplines="0.34 1.56 0.64 1"
+              keySplines="0.22 1 0.36 1"
             />
             <animate
               v-if="animar && !reducedMotion"
@@ -166,7 +166,7 @@
               :begin="`${i * delay}ms`"
               fill="freeze"
               calcMode="spline"
-              keySplines="0.34 1.56 0.64 1"
+              keySplines="0.22 1 0.36 1"
             />
           </rect>
 
@@ -370,6 +370,7 @@ const baseBars = computed(() => {
       width: w,
       maxHeight: hMax,
       displayHeight: 0,
+      y: chartBottom.value - hMax,
       x: paddingLeft + slot * i + (slot - w) / 2,
       highlighted: i === maxIdx && d.valor > 0,
     };

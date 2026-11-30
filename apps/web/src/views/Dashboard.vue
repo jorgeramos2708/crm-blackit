@@ -885,7 +885,10 @@ onMounted(async () => {
 
 .pipeline-column-count {
   @apply text-xs font-bold tabular-nums;
-  color: var(--fg-muted);
+  color: #475569;
+}
+html.dark .pipeline-column-count {
+  color: #cbd5e1;
 }
 
 .pipeline-column-cards {

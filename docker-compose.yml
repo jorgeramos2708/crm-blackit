@@ -22,13 +22,27 @@ services:
   redis:
     image: redis:7-alpine
     container_name: crm-redis
-    command: ["redis-server", "--appendonly", "yes", "--requirepass", "${REDIS_PASSWORD:-crm_redis_password}"]
+    command:
+      [
+        "redis-server",
+        "--appendonly",
+        "yes",
+        "--requirepass",
+        "${REDIS_PASSWORD:-crm_redis_password}",
+      ]
     ports:
       - "127.0.0.1:6379:6379"
     volumes:
       - redis_data:/data
     healthcheck:
-      test: ["CMD", "redis-cli", "-a", "${REDIS_PASSWORD:-crm_redis_password}", "ping"]
+      test:
+        [
+          "CMD",
+          "redis-cli",
+          "-a",
+          "${REDIS_PASSWORD:-crm_redis_password}",
+          "ping",
+        ]
       interval: 5s
       timeout: 3s
       retries: 10
@@ -70,10 +84,13 @@ services:
       DATABASE_URL: postgres://crm:${POSTGRES_PASSWORD:-crm_dev_password}@postgres:5432/crm
       REDIS_URL: redis://:${REDIS_PASSWORD:-crm_redis_password}@redis:6379
       CORS_ORIGIN: ${CORS_ORIGIN:-http://localhost:8081}
+      JWT_SECRET: ${JWT_SECRET:-}
+      SESSION_SECRET: ${SESSION_SECRET:-}
+      SUPERADMIN_PASSWORD: ${SUPERADMIN_PASSWORD:-}
       SESSION_COOKIE: crm_session
       SESSION_TTL_SECONDS: 604800
-      RATE_LIMIT_MAX: 300
-      RATE_LIMIT_WINDOW_SECONDS: 60
+      RATE_LIMIT_MAX: ${RATE_LIMIT_MAX:-300}
+      RATE_LIMIT_WINDOW_SECONDS: ${RATE_LIMIT_WINDOW_SECONDS:-60}
       # Clave hex 32 bytes para cifrar tokens OAuth/secret en reposo. CAMBIAR por despliegue.
       MICROSOFT_CRYPTO_KEY: ${MICROSOFT_CRYPTO_KEY}
       GRAPH_PUBLIC_URL: ${GRAPH_PUBLIC_URL:-http://localhost:3001}
@@ -91,6 +108,9 @@ services:
       SMTP_USER: ${SMTP_USER:-}
       SMTP_PASS: ${SMTP_PASS:-}
       SMTP_FROM: ${SMTP_FROM:-}
+      SUPERADMIN_EMAIL: ${SUPERADMIN_EMAIL:-admin@blackit.com.mx}
+      VAPID_SUBJECT: ${VAPID_SUBJECT:-mailto:admin@blackit.com.mx}
+      AUTH_SCOPE_V2: ${AUTH_SCOPE_V2:-false}
     depends_on:
       postgres:
         condition: service_healthy
@@ -117,6 +137,9 @@ services:
       NODE_ENV: ${NODE_ENV:-development}
       DATABASE_URL: postgres://crm:${POSTGRES_PASSWORD:-crm_dev_password}@postgres:5432/crm
       REDIS_URL: redis://:${REDIS_PASSWORD:-crm_redis_password}@redis:6379
+      JWT_SECRET: ${JWT_SECRET:-}
+      SESSION_SECRET: ${SESSION_SECRET:-}
+      SUPERADMIN_PASSWORD: ${SUPERADMIN_PASSWORD:-}
       # Misma clave que api: si difiere, no podrá descifrar tokens.
       MICROSOFT_CRYPTO_KEY: ${MICROSOFT_CRYPTO_KEY}
       GRAPH_PUBLIC_URL: ${GRAPH_PUBLIC_URL:-http://localhost:3001}
@@ -131,6 +154,8 @@ services:
       SMTP_USER: ${SMTP_USER:-}
       SMTP_PASS: ${SMTP_PASS:-}
       SMTP_FROM: ${SMTP_FROM:-}
+      SUPERADMIN_EMAIL: ${SUPERADMIN_EMAIL:-admin@blackit.com.mx}
+      AUTH_SCOPE_V2: ${AUTH_SCOPE_V2:-false}
     depends_on:
       postgres:
         condition: service_healthy

@@ -54,10 +54,13 @@ describe("activities-post", () => {
       health.ok,
       `API HTTP no disponible en ${BASE}: /health respondió ${health.status}.`,
     ).toBe(true);
-    const admin = await api("POST", "/api/auth/login", {
-      email: "admin@crm.local",
-      password: "admin1234",
-    });
+    const email = process.env.CRM_TEST_ADMIN_EMAIL;
+    const password = process.env.CRM_TEST_ADMIN_PASSWORD;
+    expect(
+      email && password,
+      "HTTP requiere CRM_TEST_ADMIN_EMAIL/PASSWORD de una cuenta temporal dedicada",
+    ).toBeTruthy();
+    const admin = await api("POST", "/api/auth/login", { email, password });
     expect(
       admin.cookie,
       `Login de administrador falló en ${BASE} (HTTP ${admin.status}); comprueba el seed de pruebas.`,

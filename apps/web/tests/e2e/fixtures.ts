@@ -1,4 +1,5 @@
-import { test as base, type Page } from "@playwright/test";
+import { test as base, expect, type Page } from "@playwright/test";
+import { adminCredentials } from "./credentials";
 import { LoginPage } from "./pages/LoginPage";
 import { PipelinePage } from "./pages/PipelinePage";
 import { ContactosPage } from "./pages/ContactosPage";
@@ -27,8 +28,9 @@ export const test = base.extend<TestFixtures>({
   },
   authenticatedPage: async ({ page }, use) => {
     await page.goto("/login");
-    await page.fill('input[name="email"]', "admin@crm.local");
-    await page.fill('input[name="password"]', "admin1234");
+    const credentials = adminCredentials();
+    await page.fill('input[name="email"]', credentials.email);
+    await page.fill('input[name="password"]', credentials.password);
     await page.click('button[type="submit"]');
     await expect(page).toHaveURL(/\/$/);
     await use(page);

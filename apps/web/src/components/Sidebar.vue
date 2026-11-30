@@ -24,10 +24,12 @@
     <header class="sidebar-header">
       <div class="brand-container">
         <div :class="['brand-logo', { 'brand-logo-collapsed': collapsed }]">
-          <img
+          <BrandLogo
             :src="marca.logo || '/blackit-logo.png'"
-            :alt="marca.nombre"
+            :alt="`${marca.nombre} CRM`"
             class="brand-logo-image"
+            :animated="false"
+            transparent
           />
         </div>
 
@@ -277,6 +279,7 @@ import { useAuthStore } from "@/stores/auth";
 import { marca, loadMarca } from "@/utils/marca";
 import Icon from "./Icon.vue";
 import Btn from "./Btn.vue";
+import BrandLogo from "./BrandLogo.vue";
 import { Tooltip } from "reka-ui";
 
 const router = useRouter();
@@ -549,17 +552,18 @@ function handleOutsideClick(e) {
 
 .brand-logo-image {
   width: 150px;
-  height: 56px;
+  height: auto;
+  aspect-ratio: 720 / 213;
   flex-shrink: 0;
   border-radius: var(--radius-lg);
-  background: #000;
+  background: transparent;
   object-fit: contain;
   object-position: left center;
 }
 
 .brand-logo-collapsed .brand-logo-image {
   width: 48px;
-  height: 48px;
+  height: auto;
 }
 
 .logo-avatar {

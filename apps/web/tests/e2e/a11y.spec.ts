@@ -5,7 +5,7 @@ import { loginAsAdmin } from "./helpers";
 // Esperar hidratación completa antes de auditar: sin esto axe analiza
 // el shell vacío a mitad de carga y reporta falsos landmark/heading.
 async function auditPage(page, url: string, readySelector: string) {
-  await page.goto(url, { waitUntil: "networkidle" });
+  await page.goto(url, { waitUntil: "domcontentloaded" });
   await page.locator(readySelector).first().waitFor({ timeout: 15000 });
   const accessibilityScanResults = await new AxeBuilder({ page }).analyze();
   expect(accessibilityScanResults.violations).toEqual([]);

@@ -311,6 +311,18 @@ function handleConfirm() {
   }
 }
 
+@media (max-width: 640px) {
+  .modal-shell {
+    width: 100dvw;
+    max-width: 100dvw;
+    height: 100dvh;
+    max-height: 100dvh;
+  }
+  .modal-panel {
+    max-width: calc(100dvw - 2rem);
+  }
+}
+
 /* Scroll lock */
 html.modal-open,
 body.modal-open {

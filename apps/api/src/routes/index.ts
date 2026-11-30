@@ -8984,7 +8984,7 @@ export async function registerAuthRoutes(app: FastifyInstance) {
         const webPush = await getWebPush();
         const vapid = await getVapidKeys();
         webPush.setVapidDetails(
-          "mailto:admin@crm.local",
+          env.VAPID_SUBJECT,
           vapid.publicKey,
           vapid.privateKey,
         );

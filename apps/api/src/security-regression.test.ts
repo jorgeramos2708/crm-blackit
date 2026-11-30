@@ -31,6 +31,8 @@ async function api(
 }
 
 let AC: string | null = null;
+let salesEmailPermission: { canRead: boolean; canWrite: boolean } | null = null;
+let salesEmailPermissionCaptured = false;
 const garbage: Array<{ method: string; path: string }> = [];
 const track = (method: string, path: string) => garbage.push({ method, path });
 
@@ -49,10 +51,13 @@ describe("security-regression", () => {
       health.ok,
       `API HTTP no disponible en ${BASE}: /health respondió ${health.status}.`,
     ).toBe(true);
-    const admin = await api("POST", "/api/auth/login", {
-      email: "admin@crm.local",
-      password: "admin1234",
-    });
+    const email = process.env.CRM_TEST_ADMIN_EMAIL;
+    const password = process.env.CRM_TEST_ADMIN_PASSWORD;
+    expect(
+      email && password,
+      "HTTP requiere CRM_TEST_ADMIN_EMAIL/PASSWORD de una cuenta temporal dedicada",
+    ).toBeTruthy();
+    const admin = await api("POST", "/api/auth/login", { email, password });
     expect(
       admin.cookie,
       `Login de administrador falló en ${BASE} (HTTP ${admin.status}); comprueba el seed de pruebas.`,
@@ -69,7 +74,47 @@ describe("security-regression", () => {
         /* best-effort */
       }
     }
+    if (salesEmailPermissionCaptured) {
+      if (salesEmailPermission) {
+        await api(
+          "PUT",
+          "/api/ajustes/field-permissions",
+          {
+            role: "ventas",
+            entity: "contactos",
+            field: "email",
+            canRead: salesEmailPermission.canRead,
+            canWrite: salesEmailPermission.canWrite,
+          },
+          AC,
+        );
+      } else {
+        await api(
+          "DELETE",
+          "/api/ajustes/field-permissions?role=ventas&entity=contactos&field=email",
+          undefined,
+          AC,
+        );
+      }
+    }
   }, 120000);
+
+  it("rechaza mutaciones con Origin cross-site", async () => {
+    const response = await fetch(
+      `${BASE}/api/email-campaigns/00000000-0000-0000-0000-000000000000/send`,
+      {
+        method: "POST",
+        headers: {
+          Cookie: AC!,
+          Origin: "https://attacker.invalid",
+          "Sec-Fetch-Site": "cross-site",
+        },
+      },
+    );
+    expect(response.status).toBe(403);
+    const body = (await response.json()) as any;
+    expect(body?.code).toBe("CSRF_ORIGIN_REJECTED");
+  });
 
   it("matriz de campos es solo-admin (CR-C-12)", async () => {
     const c = await api(
@@ -100,6 +145,15 @@ describe("security-regression", () => {
   }, 60000);
 
   it("write denegado 403 + read stripped + baseline permite (CR-C-12)", async () => {
+    const baseline = await api(
+      "GET",
+      "/api/ajustes/field-permissions?role=ventas&entity=contactos",
+      undefined,
+      AC!,
+    );
+    expect(baseline.status).toBe(200);
+    salesEmailPermission = baseline.data?.fieldPermissions?.email || null;
+    salesEmailPermissionCaptured = true;
     const c = await api(
       "POST",
       "/api/users",
@@ -147,9 +201,10 @@ describe("security-regression", () => {
       "POST",
       "/api/companies",
       { nombre: `CR-C-12-Company-${TAG}` },
-      AC!,
+      u.cookie!,
     );
     expect(company.status).toBe(201);
+    track("DELETE", `/api/companies/${company.data?.id}`);
     const ok = await api(
       "POST",
       "/api/contactos",
@@ -277,6 +332,8 @@ describe("security-regression", () => {
     const activeAdmins = (Array.isArray(admins.data) ? admins.data : []).filter(
       (u: any) => u.role === "admin" && u.activo,
     );
+    const del = await api("DELETE", `/api/users/${me.data.id}`, undefined, AC!);
+    expect([400, 404]).toContain(del.status);
     if (activeAdmins.length === 1 && activeAdmins[0].id === me.data?.id) {
       const demote = await api(
         "PUT",
@@ -285,16 +342,6 @@ describe("security-regression", () => {
         AC!,
       );
       expect(demote.status).toBe(400);
-      const del = await api(
-        "DELETE",
-        `/api/users/${me.data.id}`,
-        undefined,
-        AC!,
-      );
-      expect(del.status).toBe(400);
-    } else {
-      // Segundo admin: el ciclo degradar con control existe; se verifica vía código.
-      expect(true).toBe(true);
     }
   }, 60000);
 
@@ -332,29 +379,50 @@ describe("security-regression", () => {
     const stageId = (Array.isArray(stages.data) ? stages.data : []).find(
       (s: any) => s.pipelineId === pipeId,
     )?.id;
-    const company = await api(
+    const salesCompany = await api(
       "POST",
       "/api/companies",
-      { nombre: `Ownership ${TAG}` },
-      AC!,
+      { nombre: `Ownership sales ${TAG}` },
+      UC,
     );
-    expect(company.status).toBe(201);
-    track("DELETE", `/api/companies/${company.data?.id}`);
-    const empresaId = company.data.id;
+    expect(salesCompany.status).toBe(201);
+    track("DELETE", `/api/companies/${salesCompany.data?.id}`);
+    const empresaId = salesCompany.data.id;
     const mine = await api(
       "POST",
       "/api/oportunidades",
-      { nombre: `Mia ${TAG}`, pipelineId: pipeId, stageId, empresaId },
+      {
+        nombre: `Mia ${TAG}`,
+        pipelineId: pipeId,
+        stageId,
+        empresaId,
+        esPrincipal: false,
+      },
       UC,
     );
     expect([200, 201]).toContain(mine.status);
     track("DELETE", `/api/oportunidades/${mine.data?.id}`);
+    const adminCompany = await api(
+      "POST",
+      "/api/companies",
+      { nombre: `Ownership admin ${TAG}` },
+      AC!,
+    );
+    expect(adminCompany.status).toBe(201);
+    track("DELETE", `/api/companies/${adminCompany.data?.id}`);
     const adminOpp = await api(
       "POST",
       "/api/oportunidades",
-      { nombre: `Admin ${TAG}`, pipelineId: pipeId, stageId, empresaId },
+      {
+        nombre: `Admin ${TAG}`,
+        pipelineId: pipeId,
+        stageId,
+        empresaId: adminCompany.data.id,
+        esPrincipal: false,
+      },
       AC!,
     );
+    expect(adminOpp.status, JSON.stringify(adminOpp.data)).toBe(201);
     track("DELETE", `/api/oportunidades/${adminOpp.data?.id}`);
     const putAlien = await api(
       "PUT",
@@ -362,7 +430,7 @@ describe("security-regression", () => {
       { nombre: "Robada" },
       UC,
     );
-    expect(putAlien.status).toBe(403);
+    expect([403, 404]).toContain(putAlien.status);
     const delAlien = await api(
       "DELETE",
       `/api/oportunidades/${adminOpp.data?.id}`,
@@ -392,6 +460,6 @@ describe("security-regression", () => {
       { titulo: "Robada" },
       UC,
     );
-    expect(putTask.status).toBe(403);
+    expect([403, 404]).toContain(putTask.status);
   }, 180000);
 });

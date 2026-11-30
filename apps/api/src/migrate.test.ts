@@ -59,11 +59,13 @@ function runMigration(
   return startMigration(superadminEmail, extraEnv).result;
 }
 
-function runSeed(): Promise<MigrationResult> {
+function runSeed(
+  extraEnv: Record<string, string> = {},
+): Promise<MigrationResult> {
   return new Promise((resolveResult, reject) => {
     const child = spawn(process.execPath, [tsxCli, "src/seed.ts"], {
       cwd: apiRoot,
-      env: { ...process.env, DATABASE_URL: databaseUrl },
+      env: { ...process.env, DATABASE_URL: databaseUrl, ...extraEnv },
       stdio: ["ignore", "pipe", "pipe"],
     });
     let stdout = "";
@@ -337,7 +339,7 @@ describeMigration("historial del bootstrap", () => {
     }
   }, 120_000);
 
-  it("siembra admin@crm.local como superadmin activo una sola vez", async () => {
+  it("siembra solo admin@blackit.com.mx como superadmin activo una sola vez", async () => {
     const migrated = await runMigration();
     expect(migrated.code, migrated.stderr).toBe(0);
     const first = await runSeed();
@@ -347,16 +349,36 @@ describeMigration("historial del bootstrap", () => {
 
     const seeded = await pool.query(
       `SELECT email, role, activo, tenant_id, count(*) OVER()::int AS total
-       FROM public.users WHERE email = 'admin@crm.local'`,
+       FROM public.users WHERE email = 'admin@blackit.com.mx'`,
     );
     expect(seeded.rows).toHaveLength(1);
     expect(seeded.rows[0]).toMatchObject({
-      email: "admin@crm.local",
+      email: "admin@blackit.com.mx",
       role: "superadmin",
       activo: true,
       total: 1,
     });
     expect(seeded.rows[0].tenant_id).not.toBeNull();
+    const legacy = await pool.query(
+      "SELECT count(*)::int AS count FROM public.users WHERE email = 'admin@crm.local'",
+    );
+    expect(legacy.rows[0].count).toBe(0);
+  }, 120_000);
+
+  it("exige contraseña explícita del SuperAdmin al sembrar en producción", async () => {
+    const migrated = await runMigration();
+    expect(migrated.code, migrated.stderr).toBe(0);
+    const rejected = await runSeed({
+      NODE_ENV: "production",
+      SUPERADMIN_PASSWORD: "",
+    });
+    expect(rejected.code).not.toBe(0);
+    expect(rejected.stderr).toMatch(/SUPERADMIN_PASSWORD/);
+    const accepted = await runSeed({
+      NODE_ENV: "production",
+      SUPERADMIN_PASSWORD: "production-seed-password-not-for-chat",
+    });
+    expect(accepted.code, accepted.stderr).toBe(0);
   }, 120_000);
 
   it("adopta objetos existentes sin perder datos y registra el bootstrap", async () => {

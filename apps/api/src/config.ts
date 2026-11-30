@@ -8,7 +8,10 @@ export const env = {
     "postgres://crm:crm_dev_password@postgres:5432/crm",
   REDIS_URL: process.env.REDIS_URL || "redis://redis:6379",
 
-  CORS_ORIGIN: process.env.CORS_ORIGIN || "http://localhost:8081",
+  CORS_ORIGIN: (process.env.CORS_ORIGIN || "http://localhost:8081")
+    .split(",")
+    .map((origin) => origin.trim())
+    .filter(Boolean),
 
   SESSION_SECRET:
     process.env.SESSION_SECRET ||
@@ -50,6 +53,8 @@ export const env = {
   SMTP_USER: process.env.SMTP_USER || "",
   SMTP_PASS: process.env.SMTP_PASS || "",
   SMTP_FROM: process.env.SMTP_FROM || "",
+  SUPERADMIN_EMAIL: process.env.SUPERADMIN_EMAIL || "admin@blackit.com.mx",
+  VAPID_SUBJECT: process.env.VAPID_SUBJECT || "mailto:admin@blackit.com.mx",
 } as const;
 
 const DEFAULT_SESSION_SECRET =
@@ -59,20 +64,25 @@ const DEFAULT_JWT_SECRET = "jwt-secret-change-in-production-min-32-chars";
 if (env.NODE_ENV === "production") {
   if (
     !process.env.SESSION_SECRET ||
+    env.SESSION_SECRET.length < 32 ||
     env.SESSION_SECRET === DEFAULT_SESSION_SECRET
   ) {
     throw new Error(
       "SESSION_SECRET must be set to a secure random value in production (min 32 chars)",
     );
   }
-  if (!process.env.JWT_SECRET || env.JWT_SECRET === DEFAULT_JWT_SECRET) {
+  if (
+    !process.env.JWT_SECRET ||
+    env.JWT_SECRET.length < 32 ||
+    env.JWT_SECRET === DEFAULT_JWT_SECRET
+  ) {
     throw new Error(
       "JWT_SECRET must be set to a secure random value in production (min 32 chars)",
     );
   }
   if (
     !process.env.MICROSOFT_CRYPTO_KEY ||
-    env.MICROSOFT_CRYPTO_KEY.length !== 64
+    !/^[0-9a-fA-F]{64}$/.test(env.MICROSOFT_CRYPTO_KEY)
   ) {
     throw new Error(
       "MICROSOFT_CRYPTO_KEY must be set to a 32-byte hex string (64 chars) in production",

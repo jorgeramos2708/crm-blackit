@@ -36,14 +36,14 @@ pnpm dev
 
 ## Scripts
 
-| Comando | Descripción |
-|---|---|
-| `pnpm dev` | Dev de todas las apps |
-| `pnpm build` | Build de producción |
-| `pnpm lint` | Lint |
-| `pnpm typecheck` | Validación de tipos |
-| `pnpm format:write` | Formato con Prettier |
-| `pnpm format:check` | Chequeo de formato |
+| Comando             | Descripción           |
+| ------------------- | --------------------- |
+| `pnpm dev`          | Dev de todas las apps |
+| `pnpm build`        | Build de producción   |
+| `pnpm lint`         | Lint                  |
+| `pnpm typecheck`    | Validación de tipos   |
+| `pnpm format:write` | Formato con Prettier  |
+| `pnpm format:check` | Chequeo de formato    |
 
 ## Estructura
 
@@ -72,7 +72,7 @@ Fases anteriores:
 - **Fase 2 — Contactos y segmentación**: tabla `contactos` (email único parcial), CRUD con filtros ad-hoc.
 - **Fase 1 — Plataforma base**: auth (sesiones Redis, cookie `crm_session`, scrypt), RBAC, rate limiting, zod, usuarios.
 
-Credenciales seed: `admin@crm.local` / `admin1234` (configurable vía `ADMIN_EMAIL`/`ADMIN_PASSWORD`).
+SuperAdmin seed: `admin@blackit.com.mx` (configurable con `SUPERADMIN_EMAIL`). Desarrollo acepta una contraseña local de pruebas; producción exige `SUPERADMIN_PASSWORD` explícita y nunca crea `admin@crm.local`.
 
 ## Siguientes fases
 
@@ -89,15 +89,15 @@ node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"  # MICR
 node -e "console.log(require('crypto').randomBytes(48).toString('base64'))" # JWT_SECRET / SESSION_SECRET
 ```
 
-| Variable | Uso | Cambiar |
-|---|---|---|
-| `POSTGRES_PASSWORD` | Postgres | Sí, único por cliente |
-| `JWT_SECRET`, `SESSION_SECRET` | Sesiones web | Sí (mín. 32 caracteres) |
-| `MICROSOFT_CRYPTO_KEY` | Cifra tokens OAuth y secrets en reposo (AES-256-GCM). Si difiere entre api y worker, no se descifra | Sí, hex 32 bytes; **misma** en api y worker |
-| `MINIO_ROOT_USER/PASSWORD` | Objetos | Sí |
-| `CORS_ORIGIN`, `FRONTEND_URL` | Dominio del cliente | Sí |
-| `CURRENCY` | `MXN` (defecto) o `USD` | Según cliente |
-| `GRAPH_PUBLIC_URL` | URL pública del API para webhooks de Microsoft | Sí (HTTPS) |
+| Variable                       | Uso                                                                                                 | Cambiar                                     |
+| ------------------------------ | --------------------------------------------------------------------------------------------------- | ------------------------------------------- |
+| `POSTGRES_PASSWORD`            | Postgres                                                                                            | Sí, único por cliente                       |
+| `JWT_SECRET`, `SESSION_SECRET` | Sesiones web                                                                                        | Sí (mín. 32 caracteres)                     |
+| `MICROSOFT_CRYPTO_KEY`         | Cifra tokens OAuth y secrets en reposo (AES-256-GCM). Si difiere entre api y worker, no se descifra | Sí, hex 32 bytes; **misma** en api y worker |
+| `MINIO_ROOT_USER/PASSWORD`     | Objetos                                                                                             | Sí                                          |
+| `CORS_ORIGIN`, `FRONTEND_URL`  | Dominio del cliente                                                                                 | Sí                                          |
+| `CURRENCY`                     | `MXN` (defecto) o `USD`                                                                             | Según cliente                               |
+| `GRAPH_PUBLIC_URL`             | URL pública del API para webhooks de Microsoft                                                      | Sí (HTTPS)                                  |
 
 ### 2. HTTPS y dominios
 

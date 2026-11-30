@@ -20,9 +20,9 @@
       <div class="login-main">
         <!-- Brand Header -->
         <header class="login-header">
-          <img
+          <BrandLogo
             :src="marca.logo || '/blackit-logo.png'"
-            :alt="marca.nombre"
+            :alt="`${marca.nombre} CRM`"
             class="login-lockup"
           />
           <h1 class="sr-only">{{ marca.nombre }}</h1>
@@ -187,6 +187,7 @@ import axios from "axios";
 import { marca, loadMarca } from "../utils/marca";
 import { toast } from "../utils/toast";
 import { Eye, EyeOff, AlertCircle } from "@lucide/vue";
+import BrandLogo from "../components/BrandLogo.vue";
 
 const router = useRouter();
 const route = useRoute();
@@ -389,7 +390,7 @@ watch(password, () => { if (error.value) error.value = null; });
 }
 
 .login-lockup {
-  width: min(320px, 78vw);
+  width: min(380px, 86vw);
   height: auto;
   margin: 0 auto 14px;
   display: block;

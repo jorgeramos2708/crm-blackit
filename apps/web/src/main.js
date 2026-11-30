@@ -32,6 +32,7 @@ import {
   redirectNegociosCrear,
 } from "./router/opportunityRoutes";
 import axios from "axios";
+import { getRateLimitRetry } from "./utils/rateLimit";
 import { createThemeProvider } from "./composables/useTheme";
 import autoAnimate from "@formkit/auto-animate";
 import "./style.css";
@@ -151,6 +152,12 @@ axios.interceptors.response.use(
   (r) => r,
   async (error) => {
     const { config, response } = error || {};
+    const rateLimitDelay = getRateLimitRetry(error);
+    if (config && rateLimitDelay !== null) {
+      config._rateLimitRetry = true;
+      await new Promise((resolve) => setTimeout(resolve, rateLimitDelay));
+      return axios(config);
+    }
     const url = config?.url || "";
     if (!config || !response || response.status !== 401 || config._authRetry) {
       return Promise.reject(error);
@@ -234,6 +241,13 @@ app.mount("#app");
 
 // PWA: registrar SW solo en producción/build (no en Vitest)
 if (import.meta.env.PROD && "serviceWorker" in navigator) {
+  // Un nuevo SW debe mostrar el bundle nuevo, no conservar la interfaz anterior.
+  let recargandoPorSw = false;
+  navigator.serviceWorker.addEventListener("controllerchange", () => {
+    if (recargandoPorSw) return;
+    recargandoPorSw = true;
+    window.location.reload();
+  });
   import("virtual:pwa-register")
     .then(({ registerSW }) => {
       registerSW({ immediate: true });

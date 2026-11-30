@@ -2,10 +2,12 @@ import { defineConfig, devices } from "@playwright/test";
 
 export default defineConfig({
   testDir: "./tests/e2e",
-  fullyParallel: true,
+  fullyParallel: false,
   forbidOnly: !!process.env.CI,
   retries: process.env.CI ? 2 : 0,
-  workers: process.env.CI ? 2 : undefined,
+  // Integración contra una API/BD compartida: los fixtures no son aislados por worker.
+  workers: 1,
+  timeout: 90000,
   reporter: [
     ["html", { outputFolder: "playwright-report" }],
     ["json", { outputFile: "test-results/results.json" }],
@@ -13,6 +15,8 @@ export default defineConfig({
   ],
   use: {
     baseURL: process.env.BASE_URL || "http://localhost:8081",
+    // Evita que la PWA precargada controle navegaciones y retenga bundles entre motores.
+    serviceWorkers: "block",
     trace: "on-first-retry",
     screenshot: "only-on-failure",
     video: "retain-on-failure",

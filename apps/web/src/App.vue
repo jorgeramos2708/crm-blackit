@@ -23,11 +23,13 @@
             class="flex items-center gap-3"
             :class="collapsed ? 'flex-col gap-2' : 'h-full'"
           >
-            <img
+            <BrandLogo
               :src="marca.logo || '/blackit-logo.png'"
-              :alt="marca.nombre"
-              class="flex-shrink-0 rounded-lg bg-black object-contain object-left"
-              :class="collapsed ? 'h-12 w-12' : 'h-14 w-[150px]'"
+              :alt="`${marca.nombre} CRM`"
+              class="flex-shrink-0"
+              :class="collapsed ? 'w-12' : 'w-[190px]'"
+              :animated="false"
+              transparent
             />
             <Tooltip
               :content="collapsed ? 'Expandir menú' : 'Contraer menú'"
@@ -195,10 +197,12 @@
       >
         <template #header>
           <div class="flex min-w-0 items-center gap-3">
-            <img
+            <BrandLogo
               :src="marca.logo || '/blackit-logo.png'"
-              :alt="marca.nombre"
-              class="h-14 w-[150px] rounded-lg bg-black object-contain object-left"
+              :alt="`${marca.nombre} CRM`"
+              class="w-[190px]"
+              :animated="false"
+              transparent
             />
           </div>
         </template>
@@ -412,7 +416,7 @@
         <router-view v-slot="{ Component }">
           <!-- Sin PageTransition: el out-in dejaba el slot vacio tras navegar
             (shortcut: reintroducir transicion solo con key por ruta + test e2e). -->
-          <component :is="Component" :key="$route.fullPath" />
+          <component :is="Component" :key="$route.path" />
         </router-view>
         <OfflineIndicator />
         <PWAInstallPrompt />
@@ -450,6 +454,7 @@ import Sheet from "./components/Sheet.vue";
 import DropdownMenu from "./components/DropdownMenu.vue";
 import DropdownMenuItem from "./components/DropdownMenuItem.vue";
 import Tooltip from "./components/Tooltip.vue";
+import BrandLogo from "./components/BrandLogo.vue";
 import { TooltipProvider } from "reka-ui";
 
 const router = useRouter();

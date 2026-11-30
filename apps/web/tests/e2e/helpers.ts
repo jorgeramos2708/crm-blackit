@@ -1,5 +1,6 @@
 import type { Page } from "@playwright/test";
 import { expect } from "@playwright/test";
+import { adminCredentials } from "./credentials";
 
 // Login canónico del demo (ver seed.ts y README). Espera el aterrizaje
 // en "/" para evitar la carrera entre el POST /api/auth/login y la
@@ -42,8 +43,9 @@ export async function submitLogin(page: Page) {
 export async function loginAsAdmin(page: Page) {
   await page.goto("/login");
   await waitForVueHydration(page);
-  await page.fill('input[name="email"]', "admin@crm.local");
-  await page.fill('input[name="password"]', "admin1234");
+  const credentials = adminCredentials();
+  await page.fill('input[name="email"]', credentials.email);
+  await page.fill('input[name="password"]', credentials.password);
   await submitLogin(page);
   // waitUntil commit: en SPA la URL se confirma sin nueva carga de documento;
   // 'load' cuelga en WebKit por recursos diferidos del dashboard.

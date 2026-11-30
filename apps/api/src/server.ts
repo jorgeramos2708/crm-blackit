@@ -39,6 +39,21 @@ await app.register(import("@fastify/cors"), {
   credentials: true,
   methods: ["GET", "HEAD", "PUT", "PATCH", "POST", "DELETE", "OPTIONS"],
 });
+// CSRF para cookies SameSite=None: CORS no impide formularios simples cross-site.
+// Clientes API sin Origin/Sec-Fetch-Site conservan su comportamiento.
+app.addHook("onRequest", async (req, reply) => {
+  if (["GET", "HEAD", "OPTIONS"].includes(req.method)) return;
+  const origin = req.headers.origin;
+  const fetchSite = req.headers["sec-fetch-site"];
+  if (
+    fetchSite === "cross-site" ||
+    (origin && !env.CORS_ORIGIN.includes(origin))
+  ) {
+    return reply
+      .code(403)
+      .send({ error: "Origen no permitido", code: "CSRF_ORIGIN_REJECTED" });
+  }
+});
 await app.register(import("@fastify/cookie"), {
   secret: env.SESSION_SECRET,
   parseOptions: {},

@@ -13,6 +13,21 @@ const pool = new pg.Pool({
 const db = drizzle(pool);
 
 async function seed() {
+  const superadminEmail = (
+    process.env.SUPERADMIN_EMAIL || "admin@blackit.com.mx"
+  )
+    .trim()
+    .toLowerCase();
+  if (
+    process.env.NODE_ENV === "production" &&
+    !process.env.SUPERADMIN_PASSWORD
+  ) {
+    throw new Error(
+      "SUPERADMIN_PASSWORD es obligatorio para sembrar el SuperAdmin en producción",
+    );
+  }
+  const superadminPassword = process.env.SUPERADMIN_PASSWORD || "admin1234";
+
   // Tenant por defecto (idempotente): sin tenants, getDefaultTenantId
   // devuelve "" y los inserts con tenant_id UUID fallan (22P02 -> 404).
   const [tenant] = await db
@@ -29,11 +44,11 @@ async function seed() {
         .where(eq(tenants.subdominio, "default"))
         .limit(1)
     )[0]?.id;
-  const hash = await bcrypt.hash("admin1234", 12);
+  const hash = await bcrypt.hash(superadminPassword, 12);
   await db
     .insert(users)
     .values({
-      email: "admin@crm.local",
+      email: superadminEmail,
       passwordHash: hash,
       name: "Admin",
       role: "superadmin",

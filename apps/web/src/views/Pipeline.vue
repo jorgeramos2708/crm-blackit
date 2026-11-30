@@ -150,7 +150,7 @@
                 ? 'opacity-40 scale-[0.98]'
                 : '',
               !canEdit || bloqueada(opp)
-                ? 'cursor-default opacity-70'
+                ? 'cursor-default'
                 : 'cursor-grab',
             ]"
             :draggable="canEdit && !bloqueada(opp)"

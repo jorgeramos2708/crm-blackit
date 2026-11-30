@@ -26,8 +26,8 @@ test.describe("Dashboard", () => {
     // Esperar a que carguen las etapas (fetch async) antes de leer
     const names = page.locator(".pipeline-column-name");
     await expect(names.first()).toBeVisible({ timeout: 15000 });
-    // Etapas sembradas en demo (forma array: reintenta hasta el fetch)
-    await expect(names).toContainText(["Prospección", "Ganado"]);
+    // Etapas canónicas BlackIT (forma array: reintenta hasta el fetch)
+    await expect(names).toContainText(["Nuevo", "Cierre"]);
   });
 
   test("should display recent activities", async ({ page }) => {
@@ -39,7 +39,7 @@ test.describe("Dashboard", () => {
     await expect(page).toHaveURL(/\/pipeline/);
     const names = page.locator(".pipeline-column-name");
     await expect(names.first()).toBeVisible({ timeout: 15000 });
-    await expect(names).toContainText(["Prospección"]);
+    await expect(names).toContainText(["Nuevo"]);
   });
 
   test("should display tasks and events widgets", async ({ page }) => {
