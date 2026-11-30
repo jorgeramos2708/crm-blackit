@@ -66,13 +66,13 @@ test.describe("Authentication", () => {
     await expect(logo.locator(".brand-mark-light")).toBeVisible();
     await expect(logo.locator(".brand-mark-light")).toHaveAttribute(
       "href",
-      "/blackit-mark-transparent-ink.png?v=4",
+      "/blackit-mark-transparent.png?v=5",
     );
     expect(
       await logo
         .locator("text")
         .evaluate((element) => getComputedStyle(element).fill),
-    ).toBe("rgb(0, 0, 0)");
+    ).toBe("rgb(255, 255, 255)");
     const transparent = "rgba(0, 0, 0, 0)";
     expect(
       await logo.evaluate(
@@ -96,7 +96,7 @@ test.describe("Authentication", () => {
       await logo
         .locator("text")
         .evaluate((element) => getComputedStyle(element).fill),
-    ).toBe("rgb(0, 0, 0)");
+    ).toBe("rgb(255, 255, 255)");
   });
 
   test("should login with valid credentials", async ({ page }) => {

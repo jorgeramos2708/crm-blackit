@@ -17,7 +17,7 @@
       <image
         v-if="transparent && defaultMark"
         class="brand-mark-light"
-        href="/blackit-mark-transparent-ink.png?v=4"
+        href="/blackit-mark-transparent.png?v=5"
         x="0"
         y="0"
         width="501"
@@ -38,14 +38,14 @@
         y="46"
         width="5"
         height="121"
-        :fill="transparent ? '#000000' : '#ffffff'"
+        fill="#ffffff"
       />
       <g :clip-path="`url(#${clipId})`">
         <text
           :class="{ 'brand-crm-letters': animated }"
           x="622.5"
           y="106.5"
-          :fill="transparent ? '#000000' : '#ffffff'"
+          fill="#ffffff"
           font-family="Arial, Helvetica, sans-serif"
           font-size="72"
           font-weight="900"
