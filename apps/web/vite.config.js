@@ -13,10 +13,10 @@ export default defineConfig(({ mode }) => {
         : [
             VitePWA({
               registerType: "autoUpdate",
-              includeAssets: ["icon.svg", "favicon.ico", "blackit-logo.png"],
+              includeAssets: ["blackit-favicon.png", "blackit-logo.png"],
               manifest: {
-                name: "Blackit CRM",
-                short_name: "Blackit",
+                name: "BLACKit! - CRM",
+                short_name: "BLACKit!",
                 description: "Blackit CRM de ventas, contactos y pipeline",
                 lang: "es",
                 start_url: "/",
@@ -27,15 +27,15 @@ export default defineConfig(({ mode }) => {
                 theme_color: "#1d4ed8",
                 icons: [
                   {
-                    src: "/icon.svg",
-                    sizes: "any",
-                    type: "image/svg+xml",
+                    src: "/blackit-favicon.png",
+                    sizes: "192x192",
+                    type: "image/png",
                     purpose: "any",
                   },
                   {
-                    src: "/icon.svg",
-                    sizes: "any",
-                    type: "image/svg+xml",
+                    src: "/blackit-favicon.png",
+                    sizes: "192x192",
+                    type: "image/png",
                     purpose: "maskable",
                   },
                 ],

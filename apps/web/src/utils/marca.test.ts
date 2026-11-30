@@ -34,7 +34,7 @@ describe("marca Blackit", () => {
 
     expect(marca.value.nombre).toBe("Blackit");
     expect(marca.value.logo).toBe("/blackit-logo.png");
-    expect(document.title).toBe("Blackit · CRM");
+    expect(document.title).toBe("BLACKit! - CRM");
     expect(document.title).not.toContain("Varko");
   });
 
@@ -53,6 +53,6 @@ describe("marca Blackit", () => {
 
     expect(marca.value.nombre).toBe("Acme");
     expect(marca.value.logo).toBe("data:image/png;base64,YXNzbWV0");
-    expect(document.title).toBe("Acme · CRM");
+    expect(document.title).toBe("Acme - CRM");
   });
 });

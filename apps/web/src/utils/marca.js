@@ -46,10 +46,9 @@ const TEMA_BASE = { fondo: "#f3f6fb", panel: "#e9eef6" };
 
 export function applyMarca() {
   try {
-    document.title =
-      marca.value.nombre === "Varko"
-        ? "Varko · CRM"
-        : `${marca.value.nombre} · CRM`;
+    document.title = ["Blackit", "Varko"].includes(marca.value.nombre)
+      ? "BLACKit! - CRM"
+      : `${marca.value.nombre} - CRM`;
     const root = document.documentElement;
     const t = marca.value.tema || TEMA_BASE;
     const personalizado =

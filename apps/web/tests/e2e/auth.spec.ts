@@ -12,6 +12,12 @@ test.describe("Authentication", () => {
     page,
   }) => {
     await page.emulateMedia({ reducedMotion: "no-preference" });
+    await expect(page).toHaveTitle("BLACKit! - CRM");
+    await expect(page.locator('link[rel="icon"]')).toHaveAttribute(
+      "href",
+      "/blackit-favicon.png",
+    );
+    expect((await page.request.get("/blackit-favicon.png")).status()).toBe(200);
     const logo = page.locator(".login-lockup");
     await expect(logo).toBeVisible();
     await expect(logo.locator("svg")).toBeVisible();
