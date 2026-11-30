@@ -29,6 +29,7 @@
         :actor="authStore.user"
         @edit="openUserModal"
         @toggle="toggleUser"
+        @delete="deleteUser"
         @permissions="editarPermisos"
       />
     </ul>
@@ -373,6 +374,38 @@ async function toggleUser(user) {
     emit("reload");
   } catch (error) {
     toast.error(error.response?.data?.error || `Error al ${action}`);
+  }
+}
+
+async function deleteUser(user) {
+  if (
+    !isFullAdmin(authStore.user) ||
+    !canManageUser(authStore.user, user) ||
+    authStore.user?.id === user.id
+  ) {
+    return;
+  }
+  if (props.usuarios.some((candidate) => candidate.managerId === user.id)) {
+    toast.error(
+      "Primero reasigna los subordinados de este usuario; después podrás eliminarlo",
+    );
+    return;
+  }
+  if (
+    !(await confirmar(`¿Eliminar permanentemente a ${user.name}?`, {
+      detalle:
+        "La cuenta no podrá recuperarse. Se conservan las actividades y los registros comerciales, que quedarán sin usuario o propietario asignado.",
+    }))
+  ) {
+    return;
+  }
+  try {
+    await axios.delete(`/api/users/${user.id}`);
+    permUser.value = null;
+    toast.exito("Usuario eliminado permanentemente");
+    emit("reload");
+  } catch (error) {
+    toast.error(error.response?.data?.error || "Error eliminando usuario");
   }
 }
 

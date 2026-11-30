@@ -28,14 +28,23 @@
         </Btn>
         <Btn
           v-if="manageable"
-          variant="ghost"
-          :class="node.activo ? 'text-red-600' : 'text-green-700'"
-          :title="node.activo ? 'Desactivar' : 'Reactivar'"
-          :aria-label="node.activo ? 'Desactivar' : 'Reactivar'"
+          variant="link"
+          :class="node.activo ? 'text-amber-700' : 'text-green-700'"
           :data-testid="`toggle-${node.id}`"
           @click="emit('toggle', node)"
         >
-          <Icon :name="node.activo ? 'eliminar' : 'check'" class="h-4 w-4" />
+          {{ node.activo ? "Desactivar" : "Reactivar" }}
+        </Btn>
+        <Btn
+          v-if="canDelete"
+          variant="ghost"
+          class="text-red-600 hover:bg-red-50 dark:hover:bg-red-900/20"
+          title="Eliminar permanentemente"
+          aria-label="Eliminar permanentemente"
+          :data-testid="`delete-${node.id}`"
+          @click="emit('delete', node)"
+        >
+          <Icon name="eliminar" class="h-4 w-4" />
         </Btn>
       </div>
     </div>
@@ -50,6 +59,7 @@
         :actor="actor"
         @edit="emit('edit', $event)"
         @toggle="emit('toggle', $event)"
+        @delete="emit('delete', $event)"
         @permissions="emit('permissions', $event)"
       />
     </ul>
@@ -66,9 +76,15 @@ const props = defineProps({
   node: { type: Object, required: true },
   actor: { type: Object, default: null },
 });
-const emit = defineEmits(["edit", "toggle", "permissions"]);
+const emit = defineEmits(["edit", "toggle", "delete", "permissions"]);
 
 const manageable = computed(() => canManageUser(props.actor, props.node));
+const canDelete = computed(
+  () =>
+    isFullAdmin(props.actor) &&
+    manageable.value &&
+    props.actor?.id !== props.node.id,
+);
 const canEditPermissions = computed(
   () => isFullAdmin(props.actor) && manageable.value,
 );

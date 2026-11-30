@@ -3000,6 +3000,12 @@ export async function registerAuthRoutes(app: FastifyInstance) {
             deleting: true,
           });
           await assertNoSubordinates(client, target.id);
+          // Conserva el historial: activities.user_id es nullable pero su FK
+          // histórica es NO ACTION, por lo que debe liberarse antes del DELETE.
+          await txDb
+            .update(activities)
+            .set({ userId: null })
+            .where(eq(activities.userId, target.id));
           await txDb.delete(permisos).where(eq(permisos.userId, target.id));
           await txDb.delete(users).where(eq(users.id, target.id));
           await client.query("COMMIT");

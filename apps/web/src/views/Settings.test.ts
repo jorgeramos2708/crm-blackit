@@ -20,10 +20,12 @@ vi.mock("vue-router", async (importOriginal) => ({
 import axios from "axios";
 import Settings from "./Settings.vue";
 import { useAuthStore } from "../stores/auth";
+import { estadoConfirm } from "../utils/confirm";
 
 const mockedGet = axios.get as unknown as ReturnType<typeof vi.fn>;
 const mockedPost = axios.post as unknown as ReturnType<typeof vi.fn>;
 const mockedPut = axios.put as unknown as ReturnType<typeof vi.fn>;
+const mockedDelete = axios.delete as unknown as ReturnType<typeof vi.fn>;
 
 const root = {
   id: "root",
@@ -109,6 +111,7 @@ function mockApi() {
   });
   mockedPost.mockResolvedValue({ data: {} });
   mockedPut.mockResolvedValue({ data: {} });
+  mockedDelete.mockResolvedValue({ data: { ok: true } });
 }
 
 async function mountSettings(actor: any) {
@@ -243,6 +246,27 @@ describe("Settings / Usuarios", () => {
     );
   });
 
+  it("ofrece desactivar y eliminar como acciones distintas", async () => {
+    users = [root, salesA];
+    const wrapper = await mountSettings(root);
+
+    expect(wrapper.get('[data-testid="toggle-sales-a"]').text()).toContain(
+      "Desactivar",
+    );
+    expect(wrapper.find('[data-testid="delete-root"]').exists()).toBe(false);
+    await wrapper.get('[data-testid="delete-sales-a"]').trigger("click");
+    expect(mockedDelete).not.toHaveBeenCalled();
+    expect(estadoConfirm.visible.value).toBe(true);
+    estadoConfirm.responder(true);
+    await flushPromises();
+
+    expect(mockedPut).not.toHaveBeenCalled();
+    expect(mockedDelete).toHaveBeenCalledWith("/api/users/sales-a");
+    expect(
+      mockedGet.mock.calls.filter(([url]) => url === "/api/users"),
+    ).toHaveLength(2);
+  });
+
   it("Admin no muestra acciones de edición sobre SuperAdmin", async () => {
     const wrapper = await mountSettings({
       id: "admin",
@@ -254,6 +278,7 @@ describe("Settings / Usuarios", () => {
 
     expect(wrapper.find('[data-testid="edit-root"]').exists()).toBe(false);
     expect(wrapper.find('[data-testid="toggle-root"]').exists()).toBe(false);
+    expect(wrapper.find('[data-testid="delete-root"]').exists()).toBe(false);
   });
 
   it("Admin no recibe admin/superadmin como opciones al editar otro Admin", async () => {

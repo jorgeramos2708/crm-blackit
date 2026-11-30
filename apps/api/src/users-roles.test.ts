@@ -19,6 +19,7 @@ beforeAll(async () => {
 }, 120_000);
 
 afterEach(async () => {
+  await pool.query("DELETE FROM activities WHERE titulo LIKE $1", [`${tag}-%`]);
   await pool.query("UPDATE users SET manager_id = NULL WHERE email LIKE $1", [
     `${tag}-%@test.local`,
   ]);
@@ -163,6 +164,34 @@ describe("endpoints de roles y jerarquía", () => {
       manager,
     ]);
     expect(persisted.rowCount).toBe(1);
+  });
+
+  it("elimina permanentemente un usuario y conserva su historial de actividades", async () => {
+    const tenantId = await createTenant();
+    await createUser(tenantId, "superadmin", "root");
+    const target = await createUser(tenantId, "ventas", "delete-activity");
+    const activityId = randomUUID();
+    await pool.query(
+      `INSERT INTO activities(id, tipo, titulo, entity_type, entity_id, user_id)
+       VALUES ($1, 'nota', $2, 'user', $3, $3)`,
+      [activityId, `${tag}-history`, target],
+    );
+    const cookie = await login("root");
+
+    const response = await app.inject({
+      method: "DELETE",
+      url: `/api/users/${target}`,
+      headers: { cookie },
+    });
+
+    expect(response.statusCode, response.body).toBe(200);
+    expect(response.json()).toEqual({ ok: true });
+    const persisted = await pool.query(
+      `SELECT (SELECT count(*)::int FROM users WHERE id = $1) AS users,
+        (SELECT count(*)::int FROM activities WHERE id = $2 AND user_id IS NULL) AS activities`,
+      [target, activityId],
+    );
+    expect(persisted.rows[0]).toEqual({ users: 0, activities: 1 });
   });
 
   it("aplica la matriz de creación y el manager directo de Gerencial", async () => {
