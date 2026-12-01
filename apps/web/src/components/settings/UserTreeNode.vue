@@ -8,44 +8,58 @@
           }}<template v-if="!node.activo"> · inactivo</template>
         </span>
       </div>
-      <div class="flex shrink-0 items-center gap-1 text-xs">
-        <Btn
-          v-if="canEditPermissions"
-          variant="link"
-          :data-testid="`permissions-${node.id}`"
-          @click="emit('permissions', node)"
-          >Permisos</Btn
-        >
-        <Btn
-          v-if="manageable"
-          variant="ghost"
-          title="Editar"
-          aria-label="Editar"
-          :data-testid="`edit-${node.id}`"
-          @click="emit('edit', node)"
-        >
-          <Icon name="editar" class="h-4 w-4" />
-        </Btn>
-        <Btn
-          v-if="manageable"
-          variant="link"
-          :class="node.activo ? 'text-amber-700' : 'text-green-700'"
-          :data-testid="`toggle-${node.id}`"
-          @click="emit('toggle', node)"
-        >
-          {{ node.activo ? "Desactivar" : "Reactivar" }}
-        </Btn>
-        <Btn
-          v-if="canDelete"
-          variant="ghost"
-          class="text-red-600 hover:bg-red-50 dark:hover:bg-red-900/20"
-          title="Eliminar permanentemente"
-          aria-label="Eliminar permanentemente"
-          :data-testid="`delete-${node.id}`"
-          @click="emit('delete', node)"
-        >
-          <Icon name="eliminar" class="h-4 w-4" />
-        </Btn>
+      <div
+        class="grid shrink-0 grid-cols-[4rem_2rem_4.75rem_2rem] items-center gap-1 text-xs"
+        :data-testid="`actions-${node.id}`"
+      >
+        <span class="flex justify-center" data-action-slot="permissions">
+          <Btn
+            v-if="canEditPermissions"
+            variant="link"
+            class="!px-0"
+            :data-testid="`permissions-${node.id}`"
+            @click="emit('permissions', node)"
+            >Permisos</Btn
+          >
+        </span>
+        <span class="flex justify-center" data-action-slot="edit">
+          <Btn
+            v-if="manageable"
+            variant="ghost"
+            class="!h-8 !w-8 !p-0"
+            title="Editar"
+            aria-label="Editar"
+            :data-testid="`edit-${node.id}`"
+            @click="emit('edit', node)"
+          >
+            <Icon name="editar" class="h-4 w-4" />
+          </Btn>
+        </span>
+        <span class="flex justify-center" data-action-slot="toggle">
+          <Btn
+            v-if="manageable"
+            variant="link"
+            class="!px-0"
+            :class="node.activo ? 'text-amber-700' : 'text-green-700'"
+            :data-testid="`toggle-${node.id}`"
+            @click="emit('toggle', node)"
+          >
+            {{ node.activo ? "Desactivar" : "Reactivar" }}
+          </Btn>
+        </span>
+        <span class="flex justify-center" data-action-slot="delete">
+          <Btn
+            v-if="canDelete"
+            variant="ghost"
+            class="!h-8 !w-8 !p-0 text-red-600 hover:bg-red-50 dark:hover:bg-red-900/20"
+            title="Eliminar permanentemente"
+            aria-label="Eliminar permanentemente"
+            :data-testid="`delete-${node.id}`"
+            @click="emit('delete', node)"
+          >
+            <Icon name="eliminar" class="h-4 w-4" />
+          </Btn>
+        </span>
       </div>
     </div>
     <ul

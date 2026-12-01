@@ -218,6 +218,49 @@ describe("Settings / Usuarios", () => {
     expect(secondBranch.get('[data-user-id="sales-b"]').exists()).toBe(true);
   });
 
+  it("matriz de permisos usa Ver, Editar y Ejecutar con ayuda contextual", async () => {
+    users = [root, salesA];
+    const wrapper = await mountSettings(root);
+    await wrapper.get('[data-testid="permissions-sales-a"]').trigger("click");
+    await flushPromises();
+
+    for (const [key, label, help] of [
+      ["r", "Ver", "consultar"],
+      ["w", "Editar", "crear y modificar"],
+      ["x", "Ejecutar", "eliminar registros"],
+    ]) {
+      expect(
+        wrapper.get(`[data-testid="permission-label-${key}"]`).text(),
+      ).toBe(label);
+      expect(
+        wrapper
+          .get(`[data-testid="permission-info-${key}"]`)
+          .attributes("title"),
+      ).toContain(help);
+    }
+    expect(wrapper.get('[aria-label="contactos: Ver"]').exists()).toBe(true);
+    expect(wrapper.get('[aria-label="contactos: Editar"]').exists()).toBe(true);
+    expect(wrapper.get('[aria-label="contactos: Ejecutar"]').exists()).toBe(
+      true,
+    );
+  });
+
+  it("conserva cuatro ranuras de acciones alineadas aunque falte un botón", async () => {
+    users = [root, salesA];
+    const wrapper = await mountSettings(root);
+
+    for (const id of ["root", "sales-a"]) {
+      const actions = wrapper.get(`[data-testid="actions-${id}"]`);
+      expect(actions.classes()).toContain("grid");
+      for (const slot of ["permissions", "edit", "toggle", "delete"]) {
+        expect(
+          actions.find(`[data-action-slot="${slot}"]`).exists(),
+          `${id}: ${slot}`,
+        ).toBe(true);
+      }
+    }
+  });
+
   it("ofrece solo jefes activos y elegibles y reasigna antes de desactivar", async () => {
     const wrapper = await mountSettings({ ...root, role: "admin" });
     await wrapper.get('[data-testid="edit-manager-a"]').trigger("click");

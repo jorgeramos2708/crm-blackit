@@ -42,37 +42,46 @@
     >
       <p class="mb-2 text-sm font-medium">Permisos de {{ permUser.name }}</p>
       <div
-        class="grid grid-cols-[1fr_repeat(3,auto)] items-center gap-x-4 gap-y-1.5 text-sm"
+        class="grid grid-cols-[minmax(0,1fr)_repeat(3,minmax(4.75rem,auto))] items-center gap-x-2 gap-y-1.5 text-sm"
       >
         <span class="text-xs uppercase tracking-wide text-zinc-500"
           >Módulo</span
         >
-        <span class="w-8 text-center text-xs font-medium" title="Leer">R</span>
-        <span class="w-8 text-center text-xs font-medium" title="Escribir"
-          >W</span
+        <div
+          v-for="column in permissionColumns"
+          :key="column.key"
+          class="relative flex items-center justify-center gap-1 text-xs font-medium"
         >
-        <span class="w-8 text-center text-xs font-medium" title="Borrar"
-          >X</span
-        >
+          <span :data-testid="`permission-label-${column.key}`">
+            {{ column.label }}
+          </span>
+          <span class="group relative inline-flex">
+            <button
+              type="button"
+              class="inline-flex h-5 w-5 items-center justify-center rounded-full text-zinc-400 hover:text-zinc-700 focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 dark:hover:text-zinc-200"
+              :aria-label="`Información sobre ${column.label}`"
+              :title="column.help"
+              :data-testid="`permission-info-${column.key}`"
+            >
+              <span aria-hidden="true" class="text-[13px] leading-none">ⓘ</span>
+            </button>
+            <span
+              role="tooltip"
+              class="pointer-events-none absolute bottom-full right-0 z-30 mb-1 hidden w-60 rounded-md bg-zinc-900 px-2.5 py-2 text-left text-xs font-normal leading-relaxed text-white shadow-lg group-hover:block group-focus-within:block dark:bg-zinc-100 dark:text-zinc-900"
+            >
+              {{ column.help }}
+            </span>
+          </span>
+        </div>
         <template v-for="m in modulos" :key="m">
           <span>{{ m }}</span>
           <input
-            v-model="permMap[m].r"
+            v-for="column in permissionColumns"
+            :key="`${m}-${column.key}`"
+            v-model="permMap[m][column.key]"
             type="checkbox"
             class="h-4 w-4 justify-self-center"
-            :aria-label="`${m}: leer`"
-          />
-          <input
-            v-model="permMap[m].w"
-            type="checkbox"
-            class="h-4 w-4 justify-self-center"
-            :aria-label="`${m}: escribir`"
-          />
-          <input
-            v-model="permMap[m].x"
-            type="checkbox"
-            class="h-4 w-4 justify-self-center"
-            :aria-label="`${m}: borrar`"
+            :aria-label="`${m}: ${column.label}`"
           />
         </template>
       </div>
@@ -291,6 +300,23 @@ const modulos = [
   "automatizaciones",
   "actividades",
   "reportes",
+];
+const permissionColumns = [
+  {
+    key: "r",
+    label: "Ver",
+    help: "Permite consultar y visualizar los registros del módulo, sin modificarlos.",
+  },
+  {
+    key: "w",
+    label: "Editar",
+    help: "Permite crear y modificar registros o configuraciones del módulo.",
+  },
+  {
+    key: "x",
+    label: "Ejecutar",
+    help: "Permite eliminar registros y ejecutar acciones especiales del módulo, como exportar datos o activar automatizaciones, cuando aplique.",
+  },
 ];
 const emptyPermMap = () =>
   Object.fromEntries(modulos.map((m) => [m, { r: false, w: false, x: false }]));
