@@ -1,23 +1,27 @@
-export function redirectNegocios(to) {
-  return {
-    path: "/pipeline",
-    query: { ...to.query, vista: "tabla" },
-  };
+export function opportunityPresentation(route) {
+  if (!["/pipeline", "/negocios", "/negocios/crear"].includes(route.path)) {
+    return null;
+  }
+  const isBusinessTable =
+    route.path.startsWith("/negocios") || route.query?.vista === "tabla";
+  return isBusinessTable
+    ? { navPath: "/negocios", title: "Negocios" }
+    : { navPath: "/pipeline", title: "Pipeline" };
 }
 
 export function redirectNegociosCrear(to) {
   return {
-    path: "/pipeline",
+    path: "/negocios",
     query: { ...to.query, crear: "1", vista: "tabla" },
   };
 }
 
-export function opportunityRoutes() {
+export function opportunityRoutes(Pipeline) {
   return [
     {
       path: "/negocios",
-      redirect: redirectNegocios,
-      meta: { requiresAuth: true },
+      component: Pipeline,
+      meta: { requiresAuth: true, opportunityView: "tabla" },
     },
     {
       path: "/negocios/crear",

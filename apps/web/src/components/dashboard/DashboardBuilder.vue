@@ -611,13 +611,11 @@ onMounted(() => {
   }
 }
 
-@media (prefers-color-scheme: dark) {
-  .widget-library__item {
-    background: var(--crm-bg, #1e293b);
-    border-color: var(--crm-border, #334155);
-  }
-  .widget-library__item:hover {
-    border-color: var(--crm-primary, #3b82f6);
-  }
+html.dark .widget-library__item {
+  background: var(--crm-bg, #1e293b);
+  border-color: var(--crm-border, #334155);
+}
+html.dark .widget-library__item:hover {
+  border-color: var(--crm-primary, #3b82f6);
 }
 </style>

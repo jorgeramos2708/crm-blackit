@@ -2,6 +2,7 @@
   "routes": [
     "DELETE /api/api-tokens/:id",
     "DELETE /api/archivos/:id",
+    "DELETE /api/asistencia/devices/:deviceId",
     "DELETE /api/automatizaciones/:id",
     "DELETE /api/companies/:id",
     "DELETE /api/companies/:id/contacts/:contactoId",
@@ -31,6 +32,11 @@
     "GET /api/api-tokens",
     "GET /api/archivos",
     "GET /api/archivos/:id/download",
+    "GET /api/asistencia/devices",
+    "GET /api/asistencia/profiles",
+    "GET /api/asistencia/reportes",
+    "GET /api/asistencia/reportes/export",
+    "GET /api/asistencia/reportes/filtros",
     "GET /api/auth/:proveedor/login",
     "GET /api/auth/:proveedor/login/callback",
     "GET /api/auth/google/callback",
@@ -84,6 +90,8 @@
     "GET /api/presupuestos",
     "GET /api/presupuestos/:id",
     "GET /api/productos",
+    "GET /api/public/attendance/:empresa/status",
+    "GET /api/public/attendance/status",
     "GET /api/push/vapid-key",
     "GET /api/reportes/actividad",
     "GET /api/reportes/campanas",
@@ -123,6 +131,7 @@
     "POST /api/api-tokens",
     "POST /api/api-tokens/:id/rotar",
     "POST /api/archivos",
+    "POST /api/asistencia/devices",
     "POST /api/auth/login",
     "POST /api/auth/logout",
     "POST /api/automatizaciones",
@@ -156,6 +165,7 @@
     "POST /api/pipelines",
     "POST /api/presupuestos",
     "POST /api/productos",
+    "POST /api/public/attendance/:empresa/check",
     "POST /api/push/send",
     "POST /api/push/subscribe",
     "POST /api/push/unsubscribe",
@@ -172,6 +182,7 @@
     "POST /api/vistas",
     "POST /api/webhooks",
     "PUT /api/ajustes/marca",
+    "PUT /api/asistencia/profiles/:userId",
     "PUT /api/automatizaciones/:id",
     "PUT /api/companies/:id",
     "PUT /api/contact-lists/:id",
@@ -193,7 +204,7 @@
     "PUT /api/users/:id",
     "PUT /api/users/:id/permisos"
   ],
-  "routeCount": 192,
+  "routeCount": 203,
   "schema": {
     "tenants": {
       "exportName": "tenants",
@@ -946,6 +957,48 @@
         "retainedCount",
         "retentionRate",
         "refreshedAt"
+      ]
+    },
+    "attendance_profiles": {
+      "exportName": "attendanceProfiles",
+      "columns": [
+        "userId",
+        "tenantId",
+        "displayName",
+        "normalizedName",
+        "activo",
+        "updatedAt"
+      ]
+    },
+    "attendance_devices": {
+      "exportName": "attendanceDevices",
+      "columns": [
+        "id",
+        "tenantId",
+        "nombre",
+        "tokenHash",
+        "activo",
+        "lastUsedAt",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "attendance_days": {
+      "exportName": "attendanceDays",
+      "columns": [
+        "id",
+        "tenantId",
+        "userId",
+        "workDate",
+        "employeeNameSnapshot",
+        "entryAt",
+        "entryDeviceId",
+        "entryRequestId",
+        "exitAt",
+        "exitDeviceId",
+        "exitRequestId",
+        "createdAt",
+        "updatedAt"
       ]
     }
   }

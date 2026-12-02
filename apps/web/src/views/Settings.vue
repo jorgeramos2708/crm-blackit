@@ -84,6 +84,25 @@
             <SettingsUsers :usuarios="usuarios" @reload="fetchUsuarios" />
           </div>
         </div>
+        <!-- Asistencia (admin) -->
+        <div
+          v-if="isFullAdmin"
+          class="rounded-xl border border-zinc-200 dark:border-zinc-700 overflow-hidden"
+        >
+          <button
+            @click="acordeon = acordeon === 'asistencia' ? '' : 'asistencia'"
+            class="flex w-full items-center gap-3 p-5 text-left"
+          >
+            <Icon name="calendario" class="h-5 w-5 text-zinc-500" />
+            <span class="flex-1">
+              <span class="block font-semibold">Asistencia</span>
+              <span class="block text-xs text-zinc-500">Nombres para checar y kioskos autorizados</span>
+            </span>
+          </button>
+          <div v-show="acordeon === 'asistencia'" class="px-5 pb-5">
+            <SettingsAttendance :usuarios="usuarios" />
+          </div>
+        </div>
         <!-- Equipos (admin) -->
         <div
           v-if="isFullAdmin"
@@ -993,6 +1012,7 @@ import Input from "../components/Input.vue";
 import Select from "../components/Select.vue";
 import SettingsUsers from "../components/settings/SettingsUsers.vue";
 import SettingsPipelines from "../components/settings/SettingsPipelines.vue";
+import SettingsAttendance from "../components/settings/SettingsAttendance.vue";
 import {
   canManageUsers as roleCanManageUsers,
   isFullAdmin as roleIsFullAdmin,

@@ -11,6 +11,7 @@ import {
   uniqueIndex,
   primaryKey,
   numeric,
+  date,
   type AnyPgColumn,
 } from "drizzle-orm/pg-core";
 import { relations, sql } from "drizzle-orm";
@@ -86,6 +87,69 @@ export const users = pgTable(
     managerIdIdx: index("users_manager_id_idx").on(table.managerId),
   }),
 );
+
+export const attendanceProfiles = pgTable("attendance_profiles", {
+  userId: uuid("user_id")
+    .primaryKey()
+    .references(() => users.id, { onDelete: "cascade" }),
+  tenantId: uuid("tenant_id")
+    .notNull()
+    .references(() => tenants.id, { onDelete: "cascade" }),
+  displayName: varchar("display_name", { length: 150 }).notNull(),
+  normalizedName: varchar("normalized_name", { length: 150 }).notNull(),
+  activo: boolean("activo").notNull().default(true),
+  updatedAt: timestamp("updated_at", { withTimezone: true })
+    .defaultNow()
+    .notNull(),
+});
+
+export const attendanceDevices = pgTable("attendance_devices", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  tenantId: uuid("tenant_id")
+    .notNull()
+    .references(() => tenants.id, { onDelete: "cascade" }),
+  nombre: varchar("nombre", { length: 100 }).notNull(),
+  tokenHash: varchar("token_hash", { length: 64 }).notNull().unique(),
+  activo: boolean("activo").notNull().default(true),
+  lastUsedAt: timestamp("last_used_at", { withTimezone: true }),
+  createdAt: timestamp("created_at", { withTimezone: true })
+    .defaultNow()
+    .notNull(),
+  updatedAt: timestamp("updated_at", { withTimezone: true })
+    .defaultNow()
+    .notNull(),
+});
+
+export const attendanceDays = pgTable("attendance_days", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  tenantId: uuid("tenant_id")
+    .notNull()
+    .references(() => tenants.id, { onDelete: "cascade" }),
+  userId: uuid("user_id").references(() => users.id, { onDelete: "set null" }),
+  workDate: date("work_date", { mode: "string" }).notNull(),
+  employeeNameSnapshot: varchar("employee_name_snapshot", {
+    length: 150,
+  }).notNull(),
+  entryAt: timestamp("entry_at", { withTimezone: true }).notNull(),
+  entryDeviceId: uuid("entry_device_id").references(
+    () => attendanceDevices.id,
+    {
+      onDelete: "set null",
+    },
+  ),
+  entryRequestId: uuid("entry_request_id").notNull().unique(),
+  exitAt: timestamp("exit_at", { withTimezone: true }),
+  exitDeviceId: uuid("exit_device_id").references(() => attendanceDevices.id, {
+    onDelete: "set null",
+  }),
+  exitRequestId: uuid("exit_request_id").unique(),
+  createdAt: timestamp("created_at", { withTimezone: true })
+    .defaultNow()
+    .notNull(),
+  updatedAt: timestamp("updated_at", { withTimezone: true })
+    .defaultNow()
+    .notNull(),
+});
 
 export const pipelines = pgTable("pipelines", {
   id: uuid("id").primaryKey().defaultRandom(),

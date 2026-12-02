@@ -5,7 +5,7 @@
         <h1
           class="text-2xl font-bold tracking-tight text-zinc-900 dark:text-zinc-100"
         >
-          Pipeline
+          {{ opportunityTitle }}
         </h1>
       </div>
       <div class="flex items-center gap-3 flex-wrap">
@@ -538,6 +538,7 @@ import Select from "../components/Select.vue";
 import ScopeFilters from "../components/ScopeFilters.vue";
 import Icon from "../components/Icon.vue";
 import { useAuthStore } from "../stores/auth";
+import { opportunityPresentation } from "../router/opportunityRoutes";
 import {
   canAssignCommercialOwner,
   canDeleteCommercialRecords,
@@ -547,7 +548,16 @@ import {
 
 const route = useRoute();
 const router = useRouter();
-const vista = ref(route.query.vista === "tabla" ? "tabla" : "kanban");
+const vista = ref(
+  route.path === "/negocios" || route.query.vista === "tabla"
+    ? "tabla"
+    : "kanban",
+);
+const opportunityTitle = computed(
+  () => opportunityPresentation(route)?.title || "Pipeline",
+);
+const opportunityPath = () =>
+  vista.value === "tabla" ? "/negocios" : "/pipeline";
 const stages = ref([]);
 const oportunidades = ref([]);
 const negocios = computed(() => oportunidades.value);
@@ -681,7 +691,7 @@ const closeOpportunityModal = () => {
   if (route.query.crear) {
     const query = { ...route.query };
     delete query.crear;
-    router.replace({ path: "/pipeline", query });
+    router.replace({ path: opportunityPath(), query });
   }
 };
 
@@ -693,7 +703,7 @@ const onOpportunitySaved = async () => {
 const cambiarVista = (nextView) => {
   vista.value = nextView;
   router.replace({
-    path: "/pipeline",
+    path: opportunityPath(),
     query: { ...route.query, vista: nextView },
   });
 };

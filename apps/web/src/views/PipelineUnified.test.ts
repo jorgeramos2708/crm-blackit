@@ -475,6 +475,39 @@ describe("T011 Pipeline unificado", () => {
     );
   });
 
+  it("mantiene /negocios en Tabla y cambia a /pipeline solo al elegir Kanban", async () => {
+    route.path = "/negocios";
+    route.query = {};
+    const wrapper = await mountPipeline();
+    expect(wrapper.get("h1").text()).toBe("Negocios");
+    expect(wrapper.get('[data-testid="opportunity-table"]').exists()).toBe(
+      true,
+    );
+
+    await wrapper.get('[data-testid="view-kanban"]').trigger("click");
+    expect(router.replace).toHaveBeenLastCalledWith({
+      path: "/pipeline",
+      query: { vista: "kanban" },
+    });
+
+    route.path = "/pipeline";
+    route.query = { vista: "kanban" };
+    await wrapper.get('[data-testid="view-table"]').trigger("click");
+    expect(router.replace).toHaveBeenLastCalledWith({
+      path: "/negocios",
+      query: { vista: "tabla" },
+    });
+  });
+
+  it("presenta la tabla canónica como Negocios", async () => {
+    route.query = { vista: "tabla" };
+    const wrapper = await mountPipeline();
+    expect(wrapper.get("h1").text()).toBe("Negocios");
+    expect(
+      wrapper.get('[data-testid="view-table"]').attributes("aria-pressed"),
+    ).toBe("true");
+  });
+
   it("elimina desde la Tabla canónica con confirmación y la autoridad del API", async () => {
     route.query = { vista: "tabla" };
     const wrapper = await mountPipeline();

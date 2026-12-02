@@ -3,6 +3,18 @@ import { applyMarca } from "../utils/marca";
 
 const THEME_KEY = "crm-theme";
 
+function syncBrowserTheme(newTheme: "light" | "dark") {
+  const root = document.documentElement;
+  root.style.colorScheme = newTheme;
+  const meta = document.querySelector('meta[name="theme-color"]');
+  if (!meta) return;
+  const brand = getComputedStyle(root).getPropertyValue("--brand").trim();
+  meta.setAttribute(
+    "content",
+    newTheme === "dark" ? "#0a0f1a" : brand || "#1d4ed8",
+  );
+}
+
 export function useTheme() {
   const theme = ref<"light" | "dark">("light");
 
@@ -34,6 +46,7 @@ export function useTheme() {
     applyTheme(theme.value);
     // Las superficies claras de la marca no aplican en oscuro.
     applyMarca();
+    syncBrowserTheme(theme.value);
   });
 
   return {

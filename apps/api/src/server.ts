@@ -4,6 +4,7 @@ import { env } from "./config.js";
 import { registerAuthRoutes } from "./routes/index.js";
 import { connectDB } from "./db/index.js";
 import { connectRedis } from "./services/redis.js";
+import { isAllowedOrigin } from "./middleware/originGuard.js";
 
 const app = Fastify({
   // Producción: solo warn+ (sin log por request); el 401-audit usa warn.
@@ -47,7 +48,14 @@ app.addHook("onRequest", async (req, reply) => {
   const fetchSite = req.headers["sec-fetch-site"];
   if (
     fetchSite === "cross-site" ||
-    (origin && !env.CORS_ORIGIN.includes(origin))
+    (origin &&
+      !isAllowedOrigin({
+        origin,
+        host: req.headers.host,
+        forwardedHost: req.headers["x-forwarded-host"],
+        forwardedProto: req.headers["x-forwarded-proto"],
+        allowedOrigins: env.CORS_ORIGIN,
+      }))
   ) {
     return reply
       .code(403)

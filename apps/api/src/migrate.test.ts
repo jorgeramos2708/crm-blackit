@@ -179,7 +179,7 @@ describeMigration("historial del bootstrap", () => {
        FROM public.schema_migrations
        ORDER BY version`,
     );
-    expect(history.rows).toHaveLength(5);
+    expect(history.rows).toHaveLength(6);
     expect(history.rows[0]).toMatchObject({
       version: "001",
       name: "bootstrap",
@@ -199,6 +199,10 @@ describeMigration("historial del bootstrap", () => {
     expect(history.rows[4]).toMatchObject({
       version: "005",
       name: "pipeline_stages",
+    });
+    expect(history.rows[5]).toMatchObject({
+      version: "006",
+      name: "attendance",
     });
     for (const row of history.rows) {
       expect(row.checksum).toMatch(/^[a-f0-9]{64}$/);
@@ -419,7 +423,7 @@ describeMigration("historial del bootstrap", () => {
     const history = await pool.query(
       "SELECT count(*)::int AS count FROM public.schema_migrations",
     );
-    expect(history.rows[0].count).toBe(5);
+    expect(history.rows[0].count).toBe(6);
   }, 120_000);
 
   it("exige el admin explícito, mapea legado y audita roles desconocidos", async () => {
@@ -1526,6 +1530,80 @@ describeMigration("historial del bootstrap", () => {
       ).rows[0].count,
     ).toBe(11);
     expect((await runMigration()).code).toBe(0);
+  }, 120_000);
+
+  it("006 crea perfiles, kioskos y una sola jornada por empleado y día", async () => {
+    const migrated = await runMigration();
+    expect(migrated.code, migrated.stderr).toBe(0);
+
+    const objects = await pool.query(
+      `SELECT table_name FROM information_schema.tables
+       WHERE table_schema = 'public'
+         AND table_name IN ('attendance_profiles', 'attendance_devices', 'attendance_days')
+       ORDER BY table_name`,
+    );
+    expect(objects.rows.map((row) => row.table_name)).toEqual([
+      "attendance_days",
+      "attendance_devices",
+      "attendance_profiles",
+    ]);
+
+    const tenant = await pool.query<{ id: string }>(
+      "INSERT INTO public.tenants(nombre, subdominio) VALUES ('Asistencia', 'asistencia-006') RETURNING id",
+    );
+    const user = await pool.query<{ id: string }>(
+      `INSERT INTO public.users(email, password_hash, name, role, tenant_id)
+       VALUES ('asistencia-006@test.local', 'hash', 'Empleado Uno', 'ventas', $1)
+       RETURNING id`,
+      [tenant.rows[0].id],
+    );
+    await pool.query(
+      `INSERT INTO public.attendance_profiles(user_id, tenant_id, display_name, normalized_name)
+       VALUES ($1, $2, 'Empleado Uno', 'empleado uno')`,
+      [user.rows[0].id, tenant.rows[0].id],
+    );
+    await expect(
+      pool.query(
+        `INSERT INTO public.attendance_profiles(user_id, tenant_id, display_name, normalized_name)
+         VALUES ($1, $2, 'Empleado Uno', 'empleado uno')`,
+        [user.rows[0].id, tenant.rows[0].id],
+      ),
+    ).rejects.toMatchObject({ code: "23505" });
+
+    const device = await pool.query<{ id: string }>(
+      `INSERT INTO public.attendance_devices(tenant_id, nombre, token_hash)
+       VALUES ($1, 'Recepción', 'hash-006') RETURNING id`,
+      [tenant.rows[0].id],
+    );
+    const requestId = randomUUID();
+    await pool.query(
+      `INSERT INTO public.attendance_days(
+         tenant_id, user_id, work_date, employee_name_snapshot,
+         entry_at, entry_device_id, entry_request_id
+       ) VALUES ($1, $2, '2026-11-30', 'Empleado Uno', now(), $3, $4)`,
+      [tenant.rows[0].id, user.rows[0].id, device.rows[0].id, requestId],
+    );
+    await expect(
+      pool.query(
+        `INSERT INTO public.attendance_days(
+           tenant_id, user_id, work_date, employee_name_snapshot,
+           entry_at, entry_device_id, entry_request_id
+         ) VALUES ($1, $2, '2026-11-30', 'Empleado Uno', now(), $3, $4)`,
+        [tenant.rows[0].id, user.rows[0].id, device.rows[0].id, randomUUID()],
+      ),
+    ).rejects.toMatchObject({ code: "23505" });
+
+    await pool.query("DELETE FROM public.users WHERE id = $1", [
+      user.rows[0].id,
+    ]);
+    const preserved = await pool.query(
+      `SELECT user_id, employee_name_snapshot FROM public.attendance_days
+       WHERE tenant_id = $1 AND work_date = '2026-11-30'`,
+      [tenant.rows[0].id],
+    );
+    expect(preserved.rows).toEqual([
+      { user_id: null, employee_name_snapshot: "Empleado Uno" },
+    ]);
   }, 120_000);
 
   it("005 crea las nueve etapas canónicas con key/outcome y conserva Postventa sólo si existe", async () => {

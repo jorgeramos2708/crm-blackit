@@ -53,6 +53,7 @@ export const PERMISSION_MODULES = [
   "automatizaciones",
   "actividades",
   "reportes",
+  "asistencia",
 ] as const;
 
 export type PermissionModule = (typeof PERMISSION_MODULES)[number];
@@ -104,6 +105,11 @@ export const ROLE_PRESETS: Record<Role, PermissionMap> = {
     allModules.filter((modulo) => modulo !== "actividades"),
   ),
 };
+
+// Asistencia: consulta y exportación, sin administrar perfiles ni kioskos.
+for (const role of ["gerencial", "ventas", "admon"] as const) {
+  ROLE_PRESETS[role].asistencia = { r: true, w: false, x: true };
+}
 
 export function resolveRolePermissions(
   role: string,

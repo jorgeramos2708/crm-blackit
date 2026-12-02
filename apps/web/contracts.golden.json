@@ -718,6 +718,7 @@
     "/campañas",
     "/actividades",
     "/reportes",
+    "/reportes/asistencia",
     "/tareas",
     "/calendario",
     "/negocios",
@@ -730,6 +731,7 @@
     "/settings/users",
     "/reuniones",
     "/agendar/:slug",
+    "/asistencia/:empresa?",
     "/:pathMatch(.*)*"
   ],
   "nav": [
@@ -748,7 +750,8 @@
     "/actividades|Actividades",
     "/reuniones|Reuniones",
     "/automatizaciones|Automatizaciones",
-    "/reportes|Reportes"
+    "/reportes|Reportes",
+    "/reportes/asistencia|Asistencia"
   ],
   "colsExact": {
     "Pipeline": ["30%", "20%", "15%", "15%", "10%", "10%"],

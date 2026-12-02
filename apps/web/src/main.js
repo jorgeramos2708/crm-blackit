@@ -21,16 +21,15 @@ const Empresas = () => import("./views/Empresas.vue");
 const Correos = () => import("./views/Correos.vue");
 const Settings = () => import("./views/Settings.vue");
 const SettingsUsers = () => import("./views/SettingsUsers.vue");
+const AttendanceKiosk = () => import("./views/AttendanceKiosk.vue");
+const AttendanceReports = () => import("./views/AttendanceReports.vue");
 const Reuniones = () => import("./views/Reuniones.vue");
 const AgendarReunion = () => import("./views/AgendarReunion.vue");
 const NotFound = () => import("./views/NotFound.vue");
 import { useAuthStore } from "./stores/auth";
 import { toast } from "./utils/toast";
 import { USER_MANAGER_ROLES } from "./utils/userManagement";
-import {
-  redirectNegocios,
-  redirectNegociosCrear,
-} from "./router/opportunityRoutes";
+import { redirectNegociosCrear } from "./router/opportunityRoutes";
 import axios from "axios";
 import { getRateLimitRetry } from "./utils/rateLimit";
 import { createThemeProvider } from "./composables/useTheme";
@@ -90,12 +89,17 @@ const routes = [
     meta: { requiresAuth: true },
   },
   { path: "/reportes", component: Reportes, meta: { requiresAuth: true } },
+  {
+    path: "/reportes/asistencia",
+    component: AttendanceReports,
+    meta: { requiresAuth: true },
+  },
   { path: "/tareas", component: Tareas, meta: { requiresAuth: true } },
   { path: "/calendario", component: Calendario, meta: { requiresAuth: true } },
   {
     path: "/negocios",
-    redirect: redirectNegocios,
-    meta: { requiresAuth: true },
+    component: Pipeline,
+    meta: { requiresAuth: true, opportunityView: "tabla" },
   },
   {
     path: "/negocios/crear",
@@ -118,6 +122,11 @@ const routes = [
   },
   { path: "/reuniones", component: Reuniones, meta: { requiresAuth: true } },
   { path: "/agendar/:slug", component: AgendarReunion },
+  {
+    path: "/asistencia/:empresa?",
+    component: AttendanceKiosk,
+    meta: { publicStandalone: true },
+  },
   { path: "/:pathMatch(.*)*", component: NotFound },
 ];
 
@@ -162,7 +171,12 @@ axios.interceptors.response.use(
     if (!config || !response || response.status !== 401 || config._authRetry) {
       return Promise.reject(error);
     }
-    if (url.startsWith("/api/auth/")) return Promise.reject(error);
+    if (
+      url.startsWith("/api/auth/") ||
+      url.startsWith("/api/public/attendance/")
+    ) {
+      return Promise.reject(error);
+    }
     config._authRetry = true;
     try {
       revalidando ??= axios.get("/api/auth/me").finally(() => {

@@ -64,6 +64,7 @@ import {
   sessionTtlSeconds,
 } from "../services/auth.js";
 import { authMiddleware, requireRole } from "../middleware/auth.js";
+import { registerAttendanceRoutes } from "./attendance.js";
 import {
   createPipelineStage,
   deletePipelineStage,
@@ -478,6 +479,8 @@ interface CreateEmailCampaignBody {
 const TEMA_DEFAULT = { fondo: "#f3f6fb", panel: "#e9eef6" };
 
 export async function registerAuthRoutes(app: FastifyInstance) {
+  registerAttendanceRoutes(app);
+
   app.get("/health", async () => ({
     status: "ok",
     timestamp: new Date().toISOString(),

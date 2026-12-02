@@ -5,7 +5,7 @@
     >
       <!-- Sidebar escritorio -->
       <aside
-        v-if="authStore.isAuthenticated"
+        v-if="showCrmChrome"
         class="varko-sidebar hidden lg:flex flex-col min-h-screen"
         :class="[
           collapsed ? 'w-[76px]' : 'w-[272px]',
@@ -162,7 +162,7 @@
 
       <!-- Botón menú móvil -->
       <button
-        v-if="authStore.isAuthenticated"
+        v-if="showCrmChrome"
         @click="mobileMenuOpen = !mobileMenuOpen"
         aria-label="Abrir menú"
         data-testid="mobile-menu-btn"
@@ -189,7 +189,7 @@
 
       <!-- Panel móvil (Sheet lateral) -->
       <Sheet
-        :open="mobileMenuOpen && authStore.isAuthenticated"
+        :open="mobileMenuOpen && showCrmChrome"
         side="left"
         width="w-[272px] max-w-[85vw]"
         title="Menú"
@@ -281,7 +281,7 @@
       <!-- Contenido -->
       <main class="min-w-0 flex-1">
         <header
-          v-if="authStore.isAuthenticated"
+          v-if="showCrmChrome"
           class="varko-topbar sticky top-0 z-30 border-b border-zinc-200 dark:border-zinc-700"
           :style="{ backgroundColor: headerBg }"
         >
@@ -418,17 +418,19 @@
             (shortcut: reintroducir transicion solo con key por ruta + test e2e). -->
           <component :is="Component" :key="$route.path" />
         </router-view>
-        <OfflineIndicator />
-        <PWAInstallPrompt />
-        <PushPermissionPrompt />
+        <template v-if="!route.meta.publicStandalone">
+          <OfflineIndicator />
+          <PWAInstallPrompt />
+          <PushPermissionPrompt />
+          <CommandPalette
+            :open="paletteAbierta"
+            :commands="paletteCommands"
+            @close="paletteAbierta = false"
+            @select="onPaletteSelect"
+          />
+        </template>
         <ConfirmDialog />
         <ToastContainer />
-        <CommandPalette
-          :open="paletteAbierta"
-          :commands="paletteCommands"
-          @close="paletteAbierta = false"
-          @select="onPaletteSelect"
-        />
       </main>
     </div>
   </TooltipProvider>
@@ -455,6 +457,7 @@ import DropdownMenu from "./components/DropdownMenu.vue";
 import DropdownMenuItem from "./components/DropdownMenuItem.vue";
 import Tooltip from "./components/Tooltip.vue";
 import BrandLogo from "./components/BrandLogo.vue";
+import { opportunityPresentation } from "./router/opportunityRoutes";
 import { TooltipProvider } from "reka-ui";
 
 const router = useRouter();
@@ -462,6 +465,9 @@ const route = useRoute();
 const authStore = useAuthStore();
 const canManageUsers = computed(() => roleCanManageUsers(authStore.user));
 const fullAdmin = computed(() => isFullAdmin(authStore.user));
+const showCrmChrome = computed(
+  () => authStore.isAuthenticated && !route.meta.publicStandalone,
+);
 const mobileMenuOpen = ref(false);
 const collapsed = ref(false);
 const paletteAbierta = ref(false);
@@ -618,6 +624,13 @@ const navGroups = [
         desc: "Embudo y métricas",
         icon: "reportes",
       },
+      {
+        mod: "asistencia",
+        to: "/reportes/asistencia",
+        name: "Asistencia",
+        desc: "Entradas, salidas y días trabajados",
+        icon: "calendario",
+      },
     ],
   },
 ];
@@ -641,7 +654,10 @@ const toggleGroup = (label) => {
   }
 };
 
-const isActive = (path) => route.path === path;
+const isActive = (path) => {
+  const presentation = opportunityPresentation(route);
+  return presentation ? presentation.navPath === path : route.path === path;
+};
 
 const groupActive = (group) => group.items.some((i) => isActive(i.to));
 
@@ -738,11 +754,9 @@ const initial = computed(() =>
 const headerBg = computed(() => {
   const c = marca.value?.color;
   if (c && theme.value !== "dark") {
-    return `color-mix(in srgb, ${c} 10%, #ffffffcc)`;
+    return `color-mix(in srgb, ${c} 10%, var(--bg-elevated))`;
   }
-  return theme.value === "dark"
-    ? "rgba(24, 24, 27, 0.8)"
-    : "rgba(255, 255, 255, 0.8)";
+  return "color-mix(in srgb, var(--bg-elevated) 82%, transparent)";
 });
 
 const fechaHoy = computed(() => {
@@ -755,6 +769,8 @@ const fechaHoy = computed(() => {
 });
 
 const pageTitle = computed(() => {
+  const presentation = opportunityPresentation(route);
+  if (presentation) return presentation.title;
   const titles = {
     "/": "Resumen",
     "/pipeline": "Pipeline",
@@ -772,6 +788,7 @@ const pageTitle = computed(() => {
     "/automatizaciones": "Automatizaciones",
     "/actividades": "Actividades",
     "/reportes": "Reportes",
+    "/reportes/asistencia": "Asistencia",
     "/settings": "Configuración",
     "/settings/users": "Usuarios",
     "/login": "Iniciar sesión",

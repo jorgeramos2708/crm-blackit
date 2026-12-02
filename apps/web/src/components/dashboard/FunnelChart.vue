@@ -287,12 +287,10 @@ watch(period, fetchData);
   color: var(--crm-brand, #2563eb);
 }
 
-@media (prefers-color-scheme: dark) {
-  .funnel-stage__bar {
-    background: var(--crm-muted, rgba(255, 255, 255, 0.1));
-  }
-  .widget__content {
-    background: var(--crm-card, #292524);
-  }
+html.dark .funnel-stage__bar {
+  background: var(--crm-muted, rgba(255, 255, 255, 0.1));
+}
+html.dark .widget__content {
+  background: var(--crm-card, #292524);
 }
 </style>

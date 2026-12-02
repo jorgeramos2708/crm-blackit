@@ -300,6 +300,7 @@ const modulos = [
   "automatizaciones",
   "actividades",
   "reportes",
+  "asistencia",
 ];
 const permissionColumns = [
   {

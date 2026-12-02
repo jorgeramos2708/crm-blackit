@@ -24,11 +24,14 @@
     <script>
       try {
         var t = localStorage.getItem("crm-theme");
-        if (
+        var dark =
           t === "dark" ||
-          (!t && window.matchMedia("(prefers-color-scheme: dark)").matches)
-        ) {
-          document.documentElement.classList.add("dark");
+          (!t && window.matchMedia("(prefers-color-scheme: dark)").matches);
+        document.documentElement.classList.toggle("dark", dark);
+        document.documentElement.style.colorScheme = dark ? "dark" : "light";
+        var themeMeta = document.querySelector('meta[name="theme-color"]');
+        if (themeMeta) {
+          themeMeta.setAttribute("content", dark ? "#0a0f1a" : "#1d4ed8");
         }
       } catch (e) {}
     </script>

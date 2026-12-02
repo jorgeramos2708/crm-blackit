@@ -401,9 +401,7 @@ watch(period, fetchData);
   text-align: right;
 }
 
-@media (prefers-color-scheme: dark) {
-  .widget__content {
-    background: var(--crm-card, #292524);
-  }
+html.dark .widget__content {
+  background: var(--crm-card, #292524);
 }
 </style>

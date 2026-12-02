@@ -15,6 +15,7 @@ import {
   PIPELINE_STAGES_CONTRACT_SQL,
   PIPELINE_STAGES_EXPAND_SQL,
 } from "./migrations/pipelineStages.js";
+import { ATTENDANCE_SQL } from "./migrations/attendance.js";
 
 const pool = new pg.Pool({
   connectionString:
@@ -3024,6 +3025,11 @@ const MIGRATIONS: Migration[] = [
     batchApply: migratePipelineStagesBatch,
     afterBatches: contractPipelineStages,
     checksumSource: `${PIPELINE_STAGES_CONTRACT_SQL}\n${JSON.stringify(CANONICAL_PIPELINE_STAGES)}`,
+  },
+  {
+    version: "006",
+    name: "attendance",
+    sql: ATTENDANCE_SQL,
   },
 ];
 const MIGRATION_LOCK_KEY = 1937077377;

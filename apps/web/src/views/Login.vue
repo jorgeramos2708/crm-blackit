@@ -129,6 +129,13 @@
             </button>
           </form>
 
+          <div class="login-attendance">
+            <span>¿Solo necesitas registrar tu jornada?</span>
+            <RouterLink to="/asistencia" data-testid="attendance-link">
+              Checar entrada/salida
+            </RouterLink>
+          </div>
+
           <!-- Divider -->
           <div class="login-divider">
             <span>O continuar con</span>
@@ -592,6 +599,12 @@ html.dark .login-card {
 .btn-content {
   @apply flex items-center justify-center gap-2;
 }
+
+.login-attendance {
+  @apply mt-5 flex flex-col items-center gap-1 rounded-xl border border-zinc-200 bg-zinc-50 px-4 py-3 text-center text-sm dark:border-zinc-700 dark:bg-zinc-800/60;
+}
+.login-attendance span { @apply text-xs text-[var(--fg-muted)]; }
+.login-attendance a { @apply font-medium text-[var(--brand)] hover:underline; }
 
 /* Divider */
 .login-divider {

@@ -101,6 +101,17 @@ function mockApi() {
     if (url === "/api/ajustes/marca") {
       return Promise.resolve({ data: { tema: {} } });
     }
+    if (url === "/api/asistencia/profiles") {
+      return Promise.resolve({
+        data: {
+          tenant: { nombre: "BLACKit", subdominio: "blackit" },
+          items: [],
+        },
+      });
+    }
+    if (url === "/api/asistencia/devices") {
+      return Promise.resolve({ data: [] });
+    }
     if (url.endsWith("/status")) {
       return Promise.resolve({ data: { connected: false } });
     }
@@ -365,6 +376,26 @@ describe("Settings / Usuarios", () => {
       const wrapper = await mountSettings({ ...root, role });
       expect(wrapper.find('[data-testid="settings-pipelines"]').exists()).toBe(
         true,
+      );
+    },
+  );
+
+  it.each(["admin", "superadmin"])(
+    "%s puede configurar asistencia",
+    async (role) => {
+      const wrapper = await mountSettings({ ...root, role });
+      expect(wrapper.find('[data-testid="settings-attendance"]').exists()).toBe(
+        true,
+      );
+    },
+  );
+
+  it.each(["gerencial", "ventas", "admon"])(
+    "%s no puede configurar asistencia",
+    async (role) => {
+      const wrapper = await mountSettings({ ...root, role });
+      expect(wrapper.find('[data-testid="settings-attendance"]').exists()).toBe(
+        false,
       );
     },
   );

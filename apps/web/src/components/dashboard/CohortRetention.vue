@@ -394,12 +394,10 @@ watch(months, fetchData);
   margin-bottom: 0.75rem;
 }
 
-@media (prefers-color-scheme: dark) {
-  .cohort-table th {
-    background: var(--crm-muted, rgba(255, 255, 255, 0.05));
-  }
-  .cohort-table tbody tr:hover td {
-    background: var(--crm-muted, rgba(255, 255, 255, 0.05));
-  }
+html.dark .cohort-table th {
+  background: var(--crm-muted, rgba(255, 255, 255, 0.05));
+}
+html.dark .cohort-table tbody tr:hover td {
+  background: var(--crm-muted, rgba(255, 255, 255, 0.05));
 }
 </style>

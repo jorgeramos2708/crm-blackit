@@ -412,9 +412,7 @@ watch(period, fetchData);
   letter-spacing: 0.05em;
 }
 
-@media (prefers-color-scheme: dark) {
-  .chart-mini {
-    background: var(--crm-muted, rgba(255, 255, 255, 0.05));
-  }
+html.dark .chart-mini {
+  background: var(--crm-muted, rgba(255, 255, 255, 0.05));
 }
 </style>

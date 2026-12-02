@@ -629,10 +629,8 @@ const resolveIcon = (name: string) => iconMap[name as keyof typeof iconMap] || H
   text-align: center;
 }
 
-/* Dark mode support */
-@media (prefers-color-scheme: dark) {
-  .command-palette {
-    background: var(--color-bg, #1e293b);
-  }
+/* El botón del CRM manda sobre la preferencia del sistema operativo. */
+html.dark .command-palette {
+  background: var(--color-bg, #1e293b);
 }
 </style>

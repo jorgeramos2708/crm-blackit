@@ -33,7 +33,7 @@ function extractSchema(
     const next = src.indexOf("export const", start + 1);
     const block = src.slice(start, next === -1 ? undefined : next);
     const colRe =
-      /(\w+):\s*(?:uuid|varchar|text|timestamp|boolean|integer|jsonb|numeric)/g;
+      /(\w+):\s*(?:uuid|varchar|text|timestamp|boolean|integer|jsonb|numeric|date)/g;
     const columns: string[] = [];
     let c: RegExpExecArray | null;
     while ((c = colRe.exec(block))) columns.push(c[1]);
@@ -69,7 +69,10 @@ const webGolden = JSON.parse(readWeb("contracts.golden.json"));
 
 describe("Blindado API — contratos congelados (contracts.golden.json)", () => {
   it("lista de rutas HTTP idéntica al golden (añadir/quitar ruta ⇒ actualizar golden a propósito)", () => {
-    const actual = extractApiRoutes(readApi("src/routes/index.ts"));
+    const actual = [
+      ...extractApiRoutes(readApi("src/routes/index.ts")),
+      ...extractApiRoutes(readApi("src/routes/attendance.ts")),
+    ].sort();
     expect(actual).toEqual(apiGolden.routes);
     expect(actual.length).toBe(apiGolden.routeCount);
   });

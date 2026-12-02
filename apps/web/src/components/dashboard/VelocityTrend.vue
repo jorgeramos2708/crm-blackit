@@ -349,10 +349,8 @@ watch(period, fetchData);
   text-align: right;
 }
 
-@media (prefers-color-scheme: dark) {
-  .recharts-tooltip-wrapper {
-    background: var(--crm-card, #292524) !important;
-    border-color: var(--crm-border, #44403c) !important;
-  }
+html.dark .recharts-tooltip-wrapper {
+  background: var(--crm-card, #292524) !important;
+  border-color: var(--crm-border, #44403c) !important;
 }
 </style>
