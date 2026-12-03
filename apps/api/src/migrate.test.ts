@@ -179,7 +179,7 @@ describeMigration("historial del bootstrap", () => {
        FROM public.schema_migrations
        ORDER BY version`,
     );
-    expect(history.rows).toHaveLength(6);
+    expect(history.rows).toHaveLength(7);
     expect(history.rows[0]).toMatchObject({
       version: "001",
       name: "bootstrap",
@@ -203,6 +203,10 @@ describeMigration("historial del bootstrap", () => {
     expect(history.rows[5]).toMatchObject({
       version: "006",
       name: "attendance",
+    });
+    expect(history.rows[6]).toMatchObject({
+      version: "007",
+      name: "pipeline_customer_stages",
     });
     for (const row of history.rows) {
       expect(row.checksum).toMatch(/^[a-f0-9]{64}$/);
@@ -423,7 +427,7 @@ describeMigration("historial del bootstrap", () => {
     const history = await pool.query(
       "SELECT count(*)::int AS count FROM public.schema_migrations",
     );
-    expect(history.rows[0].count).toBe(6);
+    expect(history.rows[0].count).toBe(7);
   }, 120_000);
 
   it("exige el admin explícito, mapea legado y audita roles desconocidos", async () => {
@@ -1606,7 +1610,7 @@ describeMigration("historial del bootstrap", () => {
     ]);
   }, 120_000);
 
-  it("005 crea las nueve etapas canónicas con key/outcome y conserva Postventa sólo si existe", async () => {
+  it("005 y 007 crean las etapas canónicas y agregan Cliente/Seguimiento sin duplicar", async () => {
     const migrated = await runMigration();
     expect(migrated.code, migrated.stderr).toBe(0);
 
@@ -1709,6 +1713,26 @@ describeMigration("historial del bootstrap", () => {
         probabilidad: 0,
         activo: true,
       },
+      {
+        nombre: "Cliente",
+        key: "cliente",
+        outcome: "won",
+        orden: 10,
+        es_inicial: false,
+        es_final: true,
+        probabilidad: 100,
+        activo: true,
+      },
+      {
+        nombre: "Seguimiento",
+        key: "seguimiento",
+        outcome: "open",
+        orden: 11,
+        es_inicial: false,
+        es_final: false,
+        probabilidad: 100,
+        activo: true,
+      },
     ]);
     expect(
       (
@@ -1731,5 +1755,84 @@ describeMigration("historial del bootstrap", () => {
         )
       ).rows,
     ).toEqual(historyBefore.rows);
+  }, 120_000);
+
+  it("007 rechaza etapas existentes con outcome incompatible sin tocar oportunidades", async () => {
+    const first = await runMigration();
+    expect(first.code, first.stderr).toBe(0);
+    const pipeline = await pool.query(
+      "SELECT id FROM pipelines WHERE nombre = 'Pipeline Principal'",
+    );
+    const cliente = await pool.query(
+      "SELECT id FROM pipeline_stages WHERE pipeline_id = $1 AND key = 'cliente'",
+      [pipeline.rows[0].id],
+    );
+    const tenantId = randomUUID();
+    const userId = randomUUID();
+    const companyId = randomUUID();
+    const opportunityId = randomUUID();
+    await pool.query(
+      "INSERT INTO tenants(id, nombre, subdominio) VALUES ($1, '007 incompatible', $2)",
+      [tenantId, `007-incompatible-${tenantId.slice(0, 8)}`],
+    );
+    await pool.query(
+      `INSERT INTO users(id, email, password_hash, name, role, tenant_id)
+       VALUES ($1, $2, 'unused', '007', 'admin', $3)`,
+      [userId, `007-${userId.slice(0, 8)}@test.local`, tenantId],
+    );
+    await pool.query(
+      `INSERT INTO companies(
+         id, tenant_id, propietario_id, nombre, razon_social, direccion,
+         ciudad, estado, vertical, giro, origen, condiciones_compra
+       ) VALUES (
+         $1, $2, $3, '007 Company', '007 SA', 'Dirección', 'Ciudad', 'NL',
+         'PyMe', 'SOCAP', 'Partner', '30 días'
+       )`,
+      [companyId, tenantId, userId],
+    );
+    await pool.query(
+      "UPDATE pipeline_stages SET outcome = 'open', es_final = false WHERE id = $1",
+      [cliente.rows[0].id],
+    );
+    await pool.query(
+      `INSERT INTO oportunidades(
+         id, nombre, pipeline_id, stage_id, empresa_id, propietario_id,
+         importe, importe_manual, estado_cierre, es_principal
+       ) VALUES ($1, '007 Opportunity', $2, $3, $4, $5, 100, 100, 'abierto', true)`,
+      [
+        opportunityId,
+        pipeline.rows[0].id,
+        cliente.rows[0].id,
+        companyId,
+        userId,
+      ],
+    );
+    await pool.query("DELETE FROM schema_migrations WHERE version = '007'");
+
+    const rejected = await runMigration();
+    expect(rejected.code).not.toBe(0);
+    expect(rejected.stderr).toMatch(
+      /007: etapas cliente\/seguimiento incompatibles/,
+    );
+    const preserved = await pool.query(
+      `SELECT s.outcome, o.estado_cierre, o.es_principal, o.cerrado_en
+       FROM oportunidades AS o
+       JOIN pipeline_stages AS s ON s.id = o.stage_id
+       WHERE o.id = $1`,
+      [opportunityId],
+    );
+    expect(preserved.rows[0]).toMatchObject({
+      outcome: "open",
+      estado_cierre: "abierto",
+      es_principal: true,
+      cerrado_en: null,
+    });
+    expect(
+      (
+        await pool.query(
+          "SELECT 1 FROM schema_migrations WHERE version = '007'",
+        )
+      ).rowCount,
+    ).toBe(0);
   }, 120_000);
 });

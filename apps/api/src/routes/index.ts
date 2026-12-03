@@ -105,6 +105,10 @@ import { MODULOS, getPermisosMap, tienePermiso } from "../services/permisos.js";
 import type { Accion } from "../services/permisos.js";
 import { canCreateRole, isRole } from "../services/roles.js";
 import {
+  findInvalidCompanyCatalogValue,
+  normalizeCompanyCatalogValues,
+} from "../services/commercialCatalogs.js";
+import {
   buildEntityVisibilityCondition,
   buildOwnerVisibilityCondition,
   buildPresupuestoVisibilityCondition,
@@ -132,6 +136,7 @@ import {
   validateManagerAssignment,
 } from "../services/hierarchy.js";
 import { storage, bucketName } from "../services/storage.js";
+import { validateCompanyDocument } from "../services/companyDocuments.js";
 import {
   GOOGLE_SCOPES,
   getGoogleConfig,
@@ -384,8 +389,8 @@ interface ContactosQuery {
 interface CreateOportunidadBody {
   nombre: string;
   descripcion?: string;
-  pipelineId: string;
-  stageId: string;
+  pipelineId?: string;
+  stageId?: string;
   contactoId?: string;
   empresaId: string;
   esPrincipal?: boolean;
@@ -3385,28 +3390,74 @@ export async function registerAuthRoutes(app: FastifyInstance) {
           });
         }
       }
-      // Validar que stageId pertenece al pipelineId
+      // Resolver siempre pipeline y etapa: las altas incompletas entran en Nuevo.
+      let createPipelineId = body.pipelineId;
+      if (body.stageId && !createPipelineId) {
+        const [explicitStage] = await db
+          .select({ pipelineId: pipelineStages.pipelineId })
+          .from(pipelineStages)
+          .where(eq(pipelineStages.id, body.stageId))
+          .limit(1);
+        createPipelineId = explicitStage?.pipelineId;
+      }
+      if (!createPipelineId) {
+        const [defaultPipeline] = await db
+          .select({ id: pipelines.id })
+          .from(pipelines)
+          .where(eq(pipelines.activo, true))
+          .orderBy(asc(pipelines.createdAt), asc(pipelines.id))
+          .limit(1);
+        createPipelineId = defaultPipeline?.id;
+      }
+      if (!createPipelineId) {
+        return res.code(400).send({
+          error: "No hay un pipeline activo disponible",
+          code: "STAGE_REQUIRED",
+        });
+      }
       let createStage: typeof pipelineStages.$inferSelect | undefined;
-      if (body.pipelineId && body.stageId) {
+      if (body.stageId) {
         const [stage] = await db
           .select()
           .from(pipelineStages)
           .where(
             and(
               eq(pipelineStages.id, body.stageId),
-              eq(pipelineStages.pipelineId, body.pipelineId),
+              eq(pipelineStages.pipelineId, createPipelineId),
             ),
           )
           .limit(1);
         if (!stage) {
           return res.code(400).send({
             error: "La etapa no pertenece al pipeline especificado",
+            code: "STAGE_PIPELINE_CONFLICT",
           });
         }
         if (!stage.activo) {
           return res.code(400).send({
             error: "La etapa está inactiva",
             code: "STAGE_INACTIVE",
+          });
+        }
+        createStage = stage;
+      } else {
+        const [stage] = await db
+          .select()
+          .from(pipelineStages)
+          .where(
+            and(
+              eq(pipelineStages.pipelineId, createPipelineId),
+              eq(pipelineStages.key, "nuevo"),
+              eq(pipelineStages.activo, true),
+              eq(pipelineStages.outcome, "open"),
+            ),
+          )
+          .orderBy(asc(pipelineStages.orden), asc(pipelineStages.id))
+          .limit(1);
+        if (!stage) {
+          return res.code(400).send({
+            error: "El pipeline no tiene una etapa abierta Nuevo disponible",
+            code: "STAGE_REQUIRED",
           });
         }
         createStage = stage;
@@ -3437,6 +3488,8 @@ export async function registerAuthRoutes(app: FastifyInstance) {
           .insert(oportunidades)
           .values({
             ...body,
+            pipelineId: createPipelineId,
+            stageId: createStage.id,
             custom,
             propietarioId,
             importeManual: body.importe ?? 0,
@@ -5566,6 +5619,18 @@ export async function registerAuthRoutes(app: FastifyInstance) {
         return { status: 400, body: { error: "nombre es obligatorio" } };
       }
       rest.nombre = rest.nombre.trim();
+      const invalidCatalog = findInvalidCompanyCatalogValue(rest);
+      if (invalidCatalog) {
+        return {
+          status: 400,
+          body: {
+            error: `Valor inválido para ${invalidCatalog.field}`,
+            code: "CATALOG_VALUE_INVALID",
+            field: invalidCatalog.field,
+          },
+        };
+      }
+      normalizeCompanyCatalogValues(rest);
       let propietarioId = req.user!.id;
       if (isAuthScopeV2Enabled()) {
         const scopedOwner = await resolveCreateOwner(
@@ -5718,6 +5783,15 @@ export async function registerAuthRoutes(app: FastifyInstance) {
           .where(and(...conditions))
           .limit(1);
         if (!current) return res.code(404).send({ error: "No encontrada" });
+        const invalidCatalog = findInvalidCompanyCatalogValue(body, current);
+        if (invalidCatalog) {
+          return res.code(400).send({
+            error: `Valor inválido para ${invalidCatalog.field}`,
+            code: "CATALOG_VALUE_INVALID",
+            field: invalidCatalog.field,
+          });
+        }
+        normalizeCompanyCatalogValues(body);
         if (
           scopeV2 &&
           body.propietarioId !== undefined &&
@@ -6734,6 +6808,33 @@ export async function registerAuthRoutes(app: FastifyInstance) {
           error:
             "entityType (contacto|empresa|oportunidad|presupuesto) y entityId requeridos",
         });
+      }
+      const documentKind = fields.documentKind?.value;
+      if (documentKind && documentKind !== "cotizacion") {
+        return res.code(400).send({
+          error: "documentKind no soportado",
+          code: "DOCUMENT_KIND_INVALID",
+        });
+      }
+      if (documentKind === "cotizacion") {
+        if (entityType !== "empresa") {
+          return res.code(400).send({
+            error:
+              "Los documentos de cotización deben pertenecer a una empresa",
+            code: "DOCUMENT_ENTITY_INVALID",
+          });
+        }
+        const validation = validateCompanyDocument({
+          filename: file.filename || "",
+          mimetype: file.mimetype || "",
+          bytes: buf,
+        });
+        if (!validation.ok) {
+          return res.code(400).send({
+            error: validation.error,
+            code: "FILE_TYPE_INVALID",
+          });
+        }
       }
       if (
         entityType === "presupuesto" &&

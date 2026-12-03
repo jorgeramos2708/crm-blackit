@@ -255,7 +255,7 @@
         <Field label="Rol">
           <Input v-model="formData.rol" name="rol" type="text" class="w-full" />
         </Field>
-        <Field label="Ubicación">
+        <Field label="Ubicación trabajo">
           <Input
             v-model="formData.ubicacion"
             name="ubicacion"

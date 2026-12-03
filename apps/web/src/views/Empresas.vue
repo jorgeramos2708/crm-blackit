@@ -521,25 +521,137 @@
         </div>
         <div class="grid grid-cols-1 gap-4 sm:grid-cols-2">
           <Field label="Vertical">
-            <Input
-              v-model="form.vertical"
-              name="vertical"
-              type="text"
-              class="w-full"
-            />
+            <Select v-model="form.vertical" name="vertical" class="w-full">
+              <option value="">Selecciona una opción</option>
+              <option
+                v-for="option in commercialCatalogOptions('vertical', form.vertical)"
+                :key="option"
+                :value="option"
+              >
+                {{ option }}
+              </option>
+            </Select>
           </Field>
           <Field label="Giro">
-            <Input v-model="form.giro" name="giro" type="text" class="w-full" />
+            <Select v-model="form.giro" name="giro" class="w-full">
+              <option value="">Selecciona una opción</option>
+              <option
+                v-for="option in commercialCatalogOptions('giro', form.giro)"
+                :key="option"
+                :value="option"
+              >
+                {{ option }}
+              </option>
+            </Select>
           </Field>
         </div>
         <Field label="Origen">
-          <Input
-            v-model="form.origen"
-            name="origen"
-            type="text"
-            class="w-full"
-          />
+          <Select v-model="form.origen" name="origen" class="w-full">
+            <option value="">Selecciona una opción</option>
+            <option
+              v-for="option in commercialCatalogOptions('origen', form.origen)"
+              :key="option"
+              :value="option"
+            >
+              {{ option }}
+            </option>
+          </Select>
         </Field>
+        <section
+          data-testid="company-documents-section"
+          class="space-y-3 rounded-lg border border-zinc-200 p-3 dark:border-zinc-700"
+        >
+          <div class="flex flex-wrap items-start justify-between gap-2">
+            <div>
+              <h3 class="text-sm font-medium">Cotizaciones y documentos</h3>
+              <p class="text-xs text-zinc-500">
+                PDF, Word o Excel. Máximo 25 MB por archivo.
+              </p>
+            </div>
+            <label
+              class="inline-block cursor-pointer rounded-lg border border-zinc-300 px-3 py-1.5 text-xs hover:bg-zinc-50 dark:border-zinc-600 dark:hover:bg-zinc-700"
+            >
+              Agregar documentos
+              <input
+                type="file"
+                class="hidden"
+                multiple
+                :accept="COMPANY_DOCUMENT_ACCEPT"
+                @change="seleccionarDocumentos"
+              />
+            </label>
+          </div>
+          <p
+            v-if="documentosError"
+            role="alert"
+            class="text-xs text-red-600 dark:text-red-400"
+          >
+            {{ documentosError }}
+          </p>
+          <p v-if="documentosCargando" class="text-xs text-zinc-500">
+            Cargando documentos...
+          </p>
+          <ul
+            v-if="documentosEmpresa.length || documentosPendientes.length"
+            class="max-h-64 space-y-2 overflow-y-auto"
+          >
+            <li
+              v-for="archivo in documentosEmpresa"
+              :key="archivo.id"
+              data-testid="company-document-existing"
+              class="flex flex-wrap items-center justify-between gap-2 rounded bg-zinc-50 px-2 py-2 text-xs dark:bg-zinc-800/60"
+            >
+              <div class="min-w-0">
+                <div class="truncate font-medium" :title="archivo.nombre">
+                  {{ archivo.nombre }}
+                </div>
+                <div class="text-zinc-500">
+                  {{ formatCompanyDocumentSize(archivo.tamano) }} · Subido:
+                  {{ formatCompanyDocumentDate(archivo.createdAt || archivo.created_at) }}
+                </div>
+              </div>
+              <div class="flex items-center gap-1">
+                <Btn
+                  variant="link"
+                  :href="`/api/archivos/${archivo.id}/download`"
+                  target="_blank"
+                  >Descargar</Btn
+                >
+                <Btn
+                  v-if="canDelete"
+                  type="button"
+                  variant="ghost"
+                  title="Eliminar documento"
+                  aria-label="Eliminar documento"
+                  @click="borrarDocumentoEmpresa(archivo)"
+                >
+                  <Icon name="eliminar" class="h-4 w-4" />
+                </Btn>
+              </div>
+            </li>
+            <li
+              v-for="(archivo, index) in documentosPendientes"
+              :key="`${archivo.name}-${archivo.lastModified}-${index}`"
+              data-testid="company-document-pending"
+              class="flex items-center justify-between gap-2 rounded border border-dashed border-zinc-300 px-2 py-2 text-xs dark:border-zinc-600"
+            >
+              <div class="min-w-0">
+                <div class="truncate font-medium" :title="archivo.name">
+                  {{ archivo.name }}
+                </div>
+                <div class="text-zinc-500">
+                  {{ formatCompanyDocumentSize(archivo.size) }} · Pendiente
+                </div>
+              </div>
+              <Btn type="button" variant="link" @click="quitarDocumentoPendiente(index)">
+                Quitar
+              </Btn>
+            </li>
+          </ul>
+          <p v-else class="text-xs text-zinc-500">
+            No hay documentos de cotización.
+          </p>
+        </section>
         <Field label="Condiciones de compra">
           <Input
             v-model="form.condicionesCompra"
@@ -602,6 +714,15 @@ import {
   canEditCommercialRecords,
   commercialOwnerLabel,
 } from "../utils/commercialOwnership";
+import { commercialCatalogOptions } from "../utils/commercialCatalogs";
+import {
+  COMPANY_DOCUMENT_ACCEPT,
+  formatCompanyDocumentDate,
+  formatCompanyDocumentSize,
+  isCompanyDocumentFile,
+  isCompanyDocumentRecord,
+  sortCompanyDocuments,
+} from "../utils/companyDocuments";
 
 const authStore = useAuthStore();
 const actor = computed(() => authStore.user || {});
@@ -832,11 +953,118 @@ const borrarArchivo = async (a) => {
   }
 };
 
-const openModal = (empresa) => {
+const documentosEmpresa = ref([]);
+const documentosPendientes = ref([]);
+const documentosError = ref("");
+const documentosCargando = ref(false);
+
+const cargarDocumentosEmpresa = async (empresaId) => {
+  documentosCargando.value = true;
+  try {
+    const { data } = await axios.get("/api/archivos", {
+      params: { entityType: "empresa", entityId: empresaId },
+    });
+    documentosEmpresa.value = sortCompanyDocuments(
+      (data || []).filter(isCompanyDocumentRecord),
+    );
+  } catch (e) {
+    documentosEmpresa.value = [];
+    documentosError.value =
+      e.response?.data?.error || "No se pudieron cargar los documentos";
+  } finally {
+    documentosCargando.value = false;
+  }
+};
+
+const seleccionarDocumentos = (event) => {
+  const files = Array.from(event.target.files || []);
+  const invalid = [];
+  const duplicate = [];
+  const known = new Set([
+    ...documentosEmpresa.value.map((file) => file.nombre.toLowerCase()),
+    ...documentosPendientes.value.map((file) => file.name.toLowerCase()),
+  ]);
+  for (const file of files) {
+    if (!isCompanyDocumentFile(file)) {
+      invalid.push(file.name);
+      continue;
+    }
+    if (known.has(file.name.toLowerCase())) {
+      duplicate.push(file.name);
+      continue;
+    }
+    known.add(file.name.toLowerCase());
+    documentosPendientes.value.push(file);
+  }
+  const errors = [];
+  if (invalid.length) {
+    errors.push(`Formato o tamaño inválido: ${invalid.join(", ")}`);
+  }
+  if (duplicate.length) {
+    errors.push(`Ya agregados: ${duplicate.join(", ")}`);
+  }
+  documentosError.value = errors.join(" · ");
+  event.target.value = "";
+};
+
+const quitarDocumentoPendiente = (index) => {
+  documentosPendientes.value.splice(index, 1);
+};
+
+const subirDocumentosPendientes = async (empresaId) => {
+  const pending = [...documentosPendientes.value];
+  const failed = [];
+  for (const file of pending) {
+    const data = new FormData();
+    data.append("file", file);
+    data.append("entityType", "empresa");
+    data.append("entityId", empresaId);
+    data.append("documentKind", "cotizacion");
+    try {
+      const response = await axios.post("/api/archivos", data);
+      documentosEmpresa.value = sortCompanyDocuments([
+        response.data,
+        ...documentosEmpresa.value,
+      ]);
+    } catch {
+      failed.push(file);
+    }
+  }
+  documentosPendientes.value = failed;
+  documentosError.value = failed.length
+    ? `${failed.length} documento(s) no se pudieron subir. Puedes reintentar sin volver a crear la empresa.`
+    : "";
+  return failed;
+};
+
+const borrarDocumentoEmpresa = async (archivo) => {
+  if (!canDelete.value) {
+    toast.error("No tienes permiso para eliminar documentos");
+    return;
+  }
+  if (!(await confirmar(`¿Eliminar ${archivo.nombre}?`))) return;
+  try {
+    await axios.delete(`/api/archivos/${archivo.id}`);
+    documentosEmpresa.value = documentosEmpresa.value.filter(
+      (file) => file.id !== archivo.id,
+    );
+    if (selected.value?.id === editing.value?.id) {
+      await seleccionar(selected.value, true);
+    }
+  } catch (e) {
+    toast.error(e.response?.data?.error || "Error al eliminar documento");
+  }
+};
+
+const openModal = async (empresa) => {
   if (!canEdit.value) return;
   editing.value = empresa;
   form.value = makeForm(empresa);
+  documentosEmpresa.value = [];
+  documentosPendientes.value = [];
+  documentosError.value = "";
   showModal.value = true;
+  if (empresa?.id) await cargarDocumentosEmpresa(empresa.id);
 };
 
 const guardar = async () => {
@@ -878,16 +1106,28 @@ const guardar = async () => {
 
   saving.value = true;
   try {
-    if (editingRecord) {
-      await axios.put(`/api/companies/${editingRecord.id}`, payload);
-    } else {
-      await axios.post("/api/companies", payload);
+    const response = editingRecord
+      ? await axios.put(`/api/companies/${editingRecord.id}`, payload)
+      : await axios.post("/api/companies", payload);
+    const responseCompany = response.data?.data || response.data;
+    const companyId = responseCompany?.id || editingRecord?.id;
+    if (!companyId) {
+      throw new Error("El API no devolvió el ID de la empresa guardada");
+    }
+    const savedCompany = { ...editingRecord, ...responseCompany, id: companyId };
+    editing.value = savedCompany;
+    const failedDocuments = await subirDocumentosPendientes(companyId);
+    await fetchEmpresas();
+    if (failedDocuments.length) {
+      toast.error(
+        "Empresa guardada; algunos documentos no pudieron subirse. Reintenta desde este formulario.",
+      );
+      return;
     }
     showModal.value = false;
-    await fetchEmpresas();
     if (selected.value && editingRecord) {
       selected.value = null;
-      await seleccionar(editingRecord);
+      await seleccionar(savedCompany);
     }
   } catch (e) {
     console.error(e);

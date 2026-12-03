@@ -335,9 +335,9 @@ describe("T007 altas comerciales con validación de servidor", () => {
         direccion: "Av. Principal 123",
         ciudad: "Monterrey",
         estado: "NL",
-        vertical: "Manufactura",
-        giro: "Tecnología",
-        origen: "Referido",
+        vertical: "PyMe",
+        giro: "Tecnología y Desarrollo",
+        origen: "Referidor",
         condicionesCompra: "30 días",
       },
     });
@@ -349,9 +349,9 @@ describe("T007 altas comerciales con validación de servidor", () => {
       direccion: "Av. Principal 123",
       ciudad: "Monterrey",
       estado: "NL",
-      vertical: "Manufactura",
-      giro: "Tecnología",
-      origen: "Referido",
+      vertical: "PyMe",
+      giro: "Tecnología y Desarrollo",
+      origen: "Referidor",
       condicionesCompra: "30 días",
     });
 
@@ -389,6 +389,91 @@ describe("T007 altas comerciales con validación de servidor", () => {
         )
       ).rowCount,
     ).toBe(1);
+  });
+
+  it("valida catálogos por HTTP y preserva valores históricos sin cambios", async () => {
+    process.env.AUTH_SCOPE_V2 = "true";
+    const tenantId = await createTenant("catalogs");
+    const admin = await createUser(tenantId, "admin", "admin-catalogs");
+
+    const invalid = await app.inject({
+      method: "POST",
+      url: "/api/companies",
+      headers: { cookie: cookie(admin) },
+      payload: { nombre: `${tag}-catalog-invalid`, vertical: "Otra" },
+    });
+    expect(invalid.statusCode, invalid.body).toBe(400);
+    expect(invalid.json()).toMatchObject({
+      code: "CATALOG_VALUE_INVALID",
+      field: "vertical",
+    });
+    const malformed = await app.inject({
+      method: "POST",
+      url: "/api/companies",
+      headers: { cookie: cookie(admin) },
+      payload: { nombre: `${tag}-catalog-array`, vertical: ["OT"] },
+    });
+    expect(malformed.statusCode, malformed.body).toBe(400);
+    expect(malformed.json()).toMatchObject({
+      code: "CATALOG_VALUE_INVALID",
+      field: "vertical",
+    });
+
+    const created = await app.inject({
+      method: "POST",
+      url: "/api/companies",
+      headers: { cookie: cookie(admin) },
+      payload: {
+        nombre: `${tag}-catalog-valid`,
+        vertical: "PyMe",
+        giro: "SOCAP",
+        origen: "Partner",
+      },
+    });
+    expect(created.statusCode, created.body).toBe(201);
+    const companyId = created.json().id;
+    await pool.query(
+      "UPDATE companies SET vertical = 'Vertical histórica', giro = 'Giro histórico', origen = 'Referido histórico' WHERE id = $1",
+      [companyId],
+    );
+
+    const preserved = await app.inject({
+      method: "PUT",
+      url: `/api/companies/${companyId}`,
+      headers: { cookie: cookie(admin) },
+      payload: {
+        vertical: "Vertical histórica",
+        giro: "Giro histórico",
+        origen: "Referido histórico",
+        condicionesCompra: "45 días",
+      },
+    });
+    expect(preserved.statusCode, preserved.body).toBe(200);
+    expect(preserved.json()).toMatchObject({
+      vertical: "Vertical histórica",
+      giro: "Giro histórico",
+      origen: "Referido histórico",
+      condicionesCompra: "45 días",
+    });
+
+    const changed = await app.inject({
+      method: "PUT",
+      url: `/api/companies/${companyId}`,
+      headers: { cookie: cookie(admin) },
+      payload: { giro: "Giro histórico editado" },
+    });
+    expect(changed.statusCode, changed.body).toBe(400);
+    expect(changed.json()).toMatchObject({
+      code: "CATALOG_VALUE_INVALID",
+      field: "giro",
+    });
+    expect(
+      (
+        await pool.query("SELECT giro FROM companies WHERE id = $1", [
+          companyId,
+        ])
+      ).rows[0].giro,
+    ).toBe("Giro histórico");
   });
 
   it("resuelve owner por rol y rechaza empresa, owner o tipo fuera de alcance", async () => {

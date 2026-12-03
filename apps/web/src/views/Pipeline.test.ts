@@ -179,8 +179,9 @@ describe("Pipeline drag & drop", () => {
     w.unmount();
   });
 
-  it("no arrastra oportunidades completadas", async () => {
+  it("permite arrastrar oportunidades completadas para reabrirlas", async () => {
     mockApi(oppsConCompletado);
+    mockedPut.mockResolvedValue({ data: {} });
     const w = mount(Pipeline, {
       global: {
         stubs: {
@@ -192,24 +193,27 @@ describe("Pipeline drag & drop", () => {
     });
     await flushPromises();
 
-    const blockedCards = w.findAll('[draggable="false"]');
-    expect(blockedCards.length).toBe(1);
-    expect(blockedCards[0].text()).toContain("Acme");
-    expect(w.findAll('[draggable="true"]').length).toBe(1);
+    const movableCards = w.findAll('[draggable="true"]');
+    expect(movableCards.length).toBe(2);
+    expect(movableCards[0].text()).toContain("Acme");
+    expect(w.findAll('[draggable="false"]').length).toBe(0);
 
-    const blockedCard = blockedCards[0];
+    const completedCard = movableCards[0];
     const dataTransfer = { setData: vi.fn(), effectAllowed: "" };
-    await blockedCard.trigger("dragstart", { dataTransfer });
-    expect(dataTransfer.setData).not.toHaveBeenCalled();
+    await completedCard.trigger("dragstart", { dataTransfer });
+    expect(dataTransfer.setData).toHaveBeenCalledWith("text/plain", "o1");
 
     const columns = w.findAll(".space-y-1\\.5");
     await columns[1].trigger("drop", { dataTransfer });
     await flushPromises();
-    expect(mockedPut).not.toHaveBeenCalled();
+    expect(mockedPut).toHaveBeenCalledWith(
+      "/api/oportunidades/o1",
+      expect.objectContaining({ stageId: "s2", completadoEn: null }),
+    );
     w.unmount();
   });
 
-  it("bloquea por outcome aunque los nombres estén invertidos", async () => {
+  it("reconoce el cierre por outcome y permite mover aunque los nombres estén invertidos", async () => {
     stages.splice(
       0,
       stages.length,
@@ -241,8 +245,11 @@ describe("Pipeline drag & drop", () => {
       attachTo: document.body,
     });
     await flushPromises();
-    expect(w.findAll('[draggable="true"]')[0].text()).toContain("Acme");
-    expect(w.findAll('[draggable="false"]')[0].text()).toContain("Globex");
+    const movableCards = w.findAll('[draggable="true"]');
+    expect(movableCards).toHaveLength(2);
+    expect(movableCards[0].text()).toContain("Acme");
+    expect(movableCards[1].text()).toContain("Globex");
+    expect(w.findAll('[draggable="false"]')).toHaveLength(0);
     w.unmount();
   });
 });

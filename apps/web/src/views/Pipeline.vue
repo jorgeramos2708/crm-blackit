@@ -149,11 +149,9 @@
               draggedOportunidad?.id === opp.id
                 ? 'opacity-40 scale-[0.98]'
                 : '',
-              !canEdit || bloqueada(opp)
-                ? 'cursor-default'
-                : 'cursor-grab',
+              !canEdit ? 'cursor-default' : 'cursor-grab',
             ]"
-            :draggable="canEdit && !bloqueada(opp)"
+            :draggable="canEdit"
             @dragstart="onDragStart(opp, $event)"
             @dragend="onDragEnd"
           >
@@ -260,7 +258,7 @@
                 />
               </Btn>
               <select
-                v-if="canEdit && !bloqueada(opp)"
+                v-if="canEdit"
                 class="ml-auto max-w-[110px] truncate rounded-lg border border-zinc-200 bg-white/70 px-1 py-0.5 text-[10px] text-zinc-600 dark:border-zinc-600 dark:bg-zinc-800/70 dark:text-zinc-300"
                 :aria-label="'Mover ' + opp.nombre + ' a etapa'"
                 :value="opp.stageId"
@@ -336,7 +334,7 @@
             <Select
               :modelValue="o.stageId"
               :hex="getStage(o.stageId)?.color || ''"
-              :disabled="!canEdit || bloqueada(o)"
+              :disabled="!canEdit"
               @change="moverTeclado(o, $event.target.value)"
               size="sm"
               :aria-label="'Mover ' + o.nombre + ' a etapa'"
@@ -959,7 +957,7 @@ const fetchData = async () => {
 };
 
 const onDragStart = (opp, event) => {
-  if (!canEdit.value || bloqueada(opp)) return;
+  if (!canEdit.value) return;
   draggedOportunidad.value = opp;
   dropTarget.value = null;
   if (event?.dataTransfer) {
@@ -983,8 +981,7 @@ const onDragLeave = (stageId) => {
 
 // Alternativa por teclado al drag-and-drop (accesibilidad).
 const moverTeclado = async (opp, stageId) => {
-  if (!canEdit.value || !stageId || bloqueada(opp) || opp.stageId === stageId)
-    return;
+  if (!canEdit.value || !stageId || opp.stageId === stageId) return;
   draggedOportunidad.value = opp;
   await onDrop(stageId);
 };
@@ -1007,10 +1004,6 @@ const onDrop = async (stageId) => {
   draggedOportunidad.value = null;
   dropTarget.value = null;
   if (!opp || opp.stageId === stageId) return;
-  if (bloqueada(opp)) {
-    toast.info("Oportunidad completada — usa Reabrir en Negocios para moverla");
-    return;
-  }
   try {
     const st = stages.value.find((s) => s.id === stageId);
     const name = (st?.nombre || "")

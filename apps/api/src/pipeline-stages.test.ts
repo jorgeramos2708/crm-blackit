@@ -568,6 +568,194 @@ describe("T010 pipeline stages CRUD y transiciones", () => {
     }
   });
 
+  it("rechaza una alta sin etapa si el pipeline no tiene Nuevo activo", async () => {
+    process.env.AUTH_SCOPE_V2 = "false";
+    const admin = await createActor("admin", "missing-nuevo");
+    const pipelineId = await createPipeline("missing-nuevo");
+    await createStage(pipelineId, {
+      key: "contactado",
+      nombre: "Contactado",
+      orden: 1,
+      esInicial: true,
+    });
+    const companyId = await createCompany(admin, "missing-nuevo");
+    const response = await app.inject({
+      method: "POST",
+      url: "/api/oportunidades",
+      headers: { cookie: cookie(admin) },
+      payload: {
+        nombre: `${tag}-missing-nuevo`,
+        empresaId: companyId,
+        pipelineId,
+        importe: 100,
+      },
+    });
+    expect(response.statusCode, response.body).toBe(400);
+    expect(response.json().code).toBe("STAGE_REQUIRED");
+    expect(
+      (
+        await pool.query(
+          "SELECT count(*)::int AS count FROM oportunidades WHERE nombre = $1",
+          [`${tag}-missing-nuevo`],
+        )
+      ).rows[0].count,
+    ).toBe(0);
+  });
+
+  it("transiciona Cliente como ganado y Seguimiento como postventa abierta", async () => {
+    process.env.AUTH_SCOPE_V2 = "false";
+    const admin = await createActor("admin", "customer-followup");
+    const pipelineId = await createPipeline("customer-followup");
+    const nuevo = await createStage(pipelineId, {
+      key: "nuevo",
+      nombre: "Nuevo",
+      orden: 1,
+      esInicial: true,
+    });
+    const cierre = await createStage(pipelineId, {
+      key: "cierre",
+      nombre: "Cierre",
+      outcome: "won",
+      orden: 2,
+    });
+    const cliente = await createStage(pipelineId, {
+      key: "cliente",
+      nombre: "Cliente",
+      outcome: "won",
+      orden: 3,
+    });
+    const seguimiento = await createStage(pipelineId, {
+      key: "seguimiento",
+      nombre: "Seguimiento",
+      outcome: "open",
+      orden: 4,
+      probabilidad: 100,
+    });
+    const opportunityId = await createOpportunity(
+      admin,
+      pipelineId,
+      nuevo,
+      "customer-followup",
+    );
+
+    const closed = await app.inject({
+      method: "PUT",
+      url: `/api/oportunidades/${opportunityId}`,
+      headers: { cookie: cookie(admin) },
+      payload: { stageId: cierre, motivoGanado: `${tag}-cliente` },
+    });
+    expect(closed.statusCode, closed.body).toBe(200);
+
+    const customer = await app.inject({
+      method: "PUT",
+      url: `/api/oportunidades/${opportunityId}`,
+      headers: { cookie: cookie(admin) },
+      payload: { stageId: cliente },
+    });
+    expect(customer.statusCode, customer.body).toBe(200);
+    expect(customer.json()).toMatchObject({
+      stageId: cliente,
+      estadoCierre: "ganado",
+      probabilidad: 100,
+      esPrincipal: false,
+      motivoGanado: `${tag}-cliente`,
+    });
+
+    const followup = await app.inject({
+      method: "PUT",
+      url: `/api/oportunidades/${opportunityId}`,
+      headers: { cookie: cookie(admin) },
+      payload: { stageId: seguimiento },
+    });
+    expect(followup.statusCode, followup.body).toBe(200);
+    expect(followup.json()).toMatchObject({
+      stageId: seguimiento,
+      estadoCierre: "abierto",
+      probabilidad: 100,
+      esPrincipal: false,
+      cerradoEn: null,
+      completadoEn: null,
+      motivoGanado: null,
+      motivoPerdido: null,
+    });
+  });
+
+  it("asigna Nuevo por defecto y conserva una etapa explícita al crear", async () => {
+    process.env.AUTH_SCOPE_V2 = "false";
+    const admin = await createActor("admin", "default-stage");
+    const pipelineId = await createPipeline("default-stage");
+    const nuevo = await createStage(pipelineId, {
+      key: "nuevo",
+      nombre: "Nuevo",
+      orden: 1,
+      esInicial: true,
+    });
+    const contactado = await createStage(pipelineId, {
+      key: "contactado",
+      nombre: "Contactado",
+      orden: 2,
+    });
+    const companyId = await createCompany(admin, "default-stage");
+
+    const automatic = await app.inject({
+      method: "POST",
+      url: "/api/oportunidades",
+      headers: { cookie: cookie(admin) },
+      payload: {
+        nombre: `${tag}-automatic`,
+        empresaId: companyId,
+        pipelineId,
+        esPrincipal: false,
+        importe: 100,
+      },
+    });
+    expect(automatic.statusCode, automatic.body).toBe(201);
+    expect(automatic.json()).toMatchObject({ pipelineId, stageId: nuevo });
+
+    const explicit = await app.inject({
+      method: "POST",
+      url: "/api/oportunidades",
+      headers: { cookie: cookie(admin) },
+      payload: {
+        nombre: `${tag}-explicit`,
+        empresaId: companyId,
+        stageId: contactado,
+        esPrincipal: false,
+        importe: 100,
+      },
+    });
+    expect(explicit.statusCode, explicit.body).toBe(201);
+    expect(explicit.json()).toMatchObject({
+      pipelineId,
+      stageId: contactado,
+    });
+
+    const withoutStage = await app.inject({
+      method: "POST",
+      url: "/api/oportunidades",
+      headers: { cookie: cookie(admin) },
+      payload: {
+        nombre: `${tag}-global-default`,
+        empresaId: companyId,
+        esPrincipal: false,
+        importe: 100,
+      },
+    });
+    expect(withoutStage.statusCode, withoutStage.body).toBe(201);
+    const defaultRow = await pool.query(
+      `SELECT s.key, s.outcome, s.es_inicial
+       FROM oportunidades AS o
+       JOIN pipeline_stages AS s ON s.id = o.stage_id
+       WHERE o.id = $1`,
+      [withoutStage.json().id],
+    );
+    expect(defaultRow.rows[0]).toEqual({
+      key: "nuevo",
+      outcome: "open",
+      es_inicial: true,
+    });
+  });
+
   it("usa la misma transición en automatizaciones y condiciones por outcome sin nombre", async () => {
     process.env.AUTH_SCOPE_V2 = "false";
     const admin = await createActor("admin", "automation");

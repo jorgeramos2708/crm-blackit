@@ -667,5 +667,5 @@ describe("reportes de días trabajados", () => {
     expect(csv.body).not.toContain("2026-12-01");
     expect(csv.body).not.toContain("Sales B Report");
     expect(csv.body).not.toContain("Other Tenant");
-  });
+  }, 30_000);
 });

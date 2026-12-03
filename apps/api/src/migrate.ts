@@ -16,6 +16,7 @@ import {
   PIPELINE_STAGES_EXPAND_SQL,
 } from "./migrations/pipelineStages.js";
 import { ATTENDANCE_SQL } from "./migrations/attendance.js";
+import { PIPELINE_CUSTOMER_STAGES_SQL } from "./migrations/pipelineCustomerStages.js";
 
 const pool = new pg.Pool({
   connectionString:
@@ -3030,6 +3031,11 @@ const MIGRATIONS: Migration[] = [
     version: "006",
     name: "attendance",
     sql: ATTENDANCE_SQL,
+  },
+  {
+    version: "007",
+    name: "pipeline_customer_stages",
+    sql: PIPELINE_CUSTOMER_STAGES_SQL,
   },
 ];
 const MIGRATION_LOCK_KEY = 1937077377;

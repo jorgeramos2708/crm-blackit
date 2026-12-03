@@ -65,6 +65,8 @@ const stageNames = [
   "Evaluación",
   "Cierre",
   "Caído",
+  "Cliente",
+  "Seguimiento",
 ];
 const stageKeys = [
   "nuevo",
@@ -76,17 +78,19 @@ const stageKeys = [
   "evaluacion",
   "cierre",
   "caido",
+  "cliente",
+  "seguimiento",
 ];
 const stages = stageNames.map((nombre, index) => ({
   id: `s${index + 1}`,
   pipelineId: "pipeline-1",
   nombre,
   key: stageKeys[index],
-  outcome: index === 7 ? "won" : index === 8 ? "lost" : "open",
+  outcome: [7, 9].includes(index) ? "won" : index === 8 ? "lost" : "open",
   orden: index + 1,
   activo: true,
   color: "#3b82f6",
-  probabilidad: index === 7 ? 100 : index === 8 ? 0 : 50,
+  probabilidad: [7, 9, 10].includes(index) ? 100 : index === 8 ? 0 : 50,
 }));
 const opportunities = [
   {
@@ -228,12 +232,12 @@ describe("T011 Pipeline unificado", () => {
     return mounted;
   }
 
-  it("ordena nueve etapas con scroll y muestra empresa, owner, valor, cotización y salud en ambas vistas", async () => {
+  it("ordena once etapas con scroll y muestra empresa, owner, valor, cotización y salud en ambas vistas", async () => {
     const wrapper = await mountPipeline();
     const board = wrapper.get('[data-testid="pipeline-board"]');
     const columns = wrapper.findAll('[data-testid="pipeline-column"]');
 
-    expect(columns).toHaveLength(9);
+    expect(columns).toHaveLength(11);
     expect(
       columns.map((column) => column.get(".pipeline-column-name").text()),
     ).toEqual(stageNames);
@@ -286,6 +290,7 @@ describe("T011 Pipeline unificado", () => {
       '[name="propietarioId"]',
     ) as HTMLSelectElement;
     expect(name.value).toBe("Renovación Acme");
+    expect(form!.textContent).toContain("Nombre de la oportunidad");
     expect(company.value).toBe("company-1");
     expect(owner.value).toBe(sales.id);
     expect(document.body.textContent).toContain("Editar Oportunidad");
@@ -522,6 +527,68 @@ describe("T011 Pipeline unificado", () => {
       expect.objectContaining({
         params: expect.objectContaining({ limit: 500 }),
       }),
+    );
+  });
+
+  it("permite mover una cerrada por drag, selector y formulario, incluyendo Cliente", async () => {
+    opportunities.push({
+      id: "opp-closed",
+      nombre: "Cerrada Acme",
+      pipelineId: "pipeline-1",
+      stageId: "s8",
+      empresaId: "company-1",
+      propietarioId: sales.id,
+      esPrincipal: false,
+      estadoCierre: "ganado",
+      importe: 700,
+      probabilidad: 100,
+      completadoEn: new Date().toISOString(),
+      updatedAt: new Date().toISOString(),
+    } as any);
+    const wrapper = await mountPipeline();
+    const card = wrapper.get(
+      '[data-testid="opportunity-card"][data-opportunity-id="opp-closed"]',
+    );
+    expect(card.attributes("draggable")).toBe("true");
+    expect(
+      card.get('select[aria-label="Mover Cerrada Acme a etapa"]').element
+        .disabled,
+    ).toBe(false);
+
+    await wrapper.get('[data-testid="edit-opp-closed"]').trigger("click");
+    await flushPromises();
+    const stageControl = document.body.querySelector(
+      '[data-testid="opportunity-form"] [name="stageId"]',
+    ) as HTMLSelectElement;
+    expect(stageControl.disabled).toBe(false);
+    expect(
+      Array.from(stageControl.options).map((option) => option.value),
+    ).toEqual(expect.arrayContaining(["s1", "s10", "s11"]));
+    const close = document.body.querySelector(
+      '[aria-label="Cerrar"]',
+    ) as HTMLButtonElement;
+    close.click();
+    await flushPromises();
+
+    const dataTransfer = { setData: vi.fn(), effectAllowed: "" };
+    await card.trigger("dragstart", { dataTransfer });
+    await wrapper
+      .get('[data-stage="s1"] .space-y-1\\.5')
+      .trigger("drop", { dataTransfer });
+    await flushPromises();
+    expect(mockedPut).toHaveBeenCalledWith(
+      "/api/oportunidades/opp-closed",
+      expect.objectContaining({ stageId: "s1" }),
+    );
+
+    await card.trigger("dragstart", { dataTransfer });
+    await wrapper
+      .get('[data-stage="s10"] .space-y-1\\.5')
+      .trigger("drop", { dataTransfer });
+    await flushPromises();
+    expect(mockedPut).toHaveBeenCalledWith(
+      "/api/oportunidades/opp-closed",
+      expect.objectContaining({ stageId: "s10" }),
     );
   });
 

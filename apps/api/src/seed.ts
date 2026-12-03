@@ -148,6 +148,23 @@ async function seed() {
         esFinal: true,
         probabilidad: 0,
       },
+      {
+        nombre: "Cliente",
+        key: "cliente",
+        outcome: "won",
+        color: "#15803d",
+        orden: 10,
+        esFinal: true,
+        probabilidad: 100,
+      },
+      {
+        nombre: "Seguimiento",
+        key: "seguimiento",
+        outcome: "open",
+        color: "#0891b2",
+        orden: 11,
+        probabilidad: 100,
+      },
     ] as const;
     for (const e of etapas) {
       await db.insert(pipelineStages).values({

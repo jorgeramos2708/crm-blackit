@@ -17,6 +17,7 @@ import axios from "axios";
 import Empresas from "./Empresas.vue";
 import { useAuthStore } from "../stores/auth";
 import { estadoToasts } from "../utils/toast";
+import { COMMERCIAL_CATALOGS } from "../utils/commercialCatalogs";
 
 const mockedGet = axios.get as unknown as ReturnType<typeof vi.fn>;
 const mockedPost = axios.post as unknown as ReturnType<typeof vi.fn>;
@@ -146,9 +147,9 @@ async function fillComplementary() {
   await setControl("direccion", "Av. Principal 123");
   await setControl("ciudad", "Monterrey");
   await setControl("estado", "Nuevo León");
-  await setControl("vertical", "Manufactura");
-  await setControl("giro", "Tecnología");
-  await setControl("origen", "Referido");
+  await setControl("vertical", "PyMe");
+  await setControl("giro", "Tecnología y Desarrollo");
+  await setControl("origen", "Referidor");
   await setControl("condicionesCompra", "30 días");
 }
 
@@ -251,13 +252,62 @@ describe("Empresas", () => {
       direccion: "Av. Principal 123",
       ciudad: "Monterrey",
       estado: "Nuevo León",
-      vertical: "Manufactura",
-      giro: "Tecnología",
-      origen: "Referido",
+      vertical: "PyMe",
+      giro: "Tecnología y Desarrollo",
+      origen: "Referidor",
       condicionesCompra: "30 días",
       propietarioId: admin.id,
       custom: {},
     });
+  });
+
+  it("despliega Vertical/Giro/Origen y conserva opciones históricas", async () => {
+    mountEmpresas({ companyList: [] });
+    await flushPromises();
+    await openNew();
+    for (const field of ["vertical", "giro", "origen"] as const) {
+      const select = control(field) as HTMLSelectElement;
+      expect(select.tagName).toBe("SELECT");
+      expect(
+        Array.from(select.options)
+          .map((option) => option.value)
+          .filter(Boolean),
+      ).toEqual(COMMERCIAL_CATALOGS[field]);
+    }
+
+    mounted.unmount();
+    document.body.innerHTML = "";
+    const legacy = {
+      ...companies[0],
+      id: "legacy-catalogs",
+      vertical: "Vertical histórica",
+      giro: "Giro histórico",
+      origen: "Referido histórico",
+    };
+    mountEmpresas({ companyList: [legacy] });
+    await flushPromises();
+    await selectCompany("Acme");
+    const edit = document.body.querySelector(
+      'button[title="Editar"]',
+    ) as HTMLButtonElement;
+    edit.click();
+    await flushPromises();
+    for (const field of ["vertical", "giro", "origen"] as const) {
+      expect(
+        Array.from((control(field) as HTMLSelectElement).options).map(
+          (option) => option.value,
+        ),
+      ).toContain(legacy[field]);
+    }
+    await submitForm();
+    expect(mockedPut).toHaveBeenCalledWith(
+      "/api/companies/legacy-catalogs",
+      expect.objectContaining({
+        vertical: "Vertical histórica",
+        giro: "Giro histórico",
+        origen: "Referido histórico",
+      }),
+    );
   });
 
   it("permite asignación manual con usuarios activos del alcance API", async () => {
@@ -414,6 +464,194 @@ describe("Empresas", () => {
     expect(mockedGet).toHaveBeenCalledWith("/api/timeline", {
       params: { entityType: "presupuesto", entityId: "quote-1" },
     });
+  });
+
+  it("guarda primero la empresa y luego sube Word/Excel/PDF desde la sección entre Origen y Condiciones", async () => {
+    mockedPost.mockImplementation((url: string) =>
+      Promise.resolve({
+        data:
+          url === "/api/companies"
+            ? { id: "company-with-documents", nombre: "Nueva" }
+            : {
+                id: `file-${url}`,
+                nombre: "cotizacion.pdf",
+                createdAt: "2026-12-02T12:00:00.000Z",
+              },
+      }),
+    );
+    mountEmpresas({ companyList: [] });
+    await flushPromises();
+    await openNew();
+    await setControl("nombre", "Nueva");
+    const section = document.body.querySelector(
+      '[data-testid="company-documents-section"]',
+    ) as HTMLElement;
+    expect(section).not.toBeNull();
+    expect(
+      control("origen").compareDocumentPosition(section) &
+        Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+    expect(
+      section.compareDocumentPosition(control("condicionesCompra")) &
+        Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+
+    const input = section.querySelector(
+      'input[type="file"]',
+    ) as HTMLInputElement;
+    const pdf = new File(["%PDF-1.7"], "cotizacion.pdf", {
+      type: "application/pdf",
+    });
+    const xlsx = new File(["PK"], "cotizacion.xlsx", {
+      type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+    });
+    Object.defineProperty(input, "files", { value: [pdf, xlsx] });
+    input.dispatchEvent(new Event("change", { bubbles: true }));
+    await nextTick();
+    expect(section.textContent).toContain("cotizacion.pdf");
+    expect(section.textContent).toContain("Pendiente");
+    await submitForm();
+
+    const calls = mockedPost.mock.calls.filter((args: any[]) =>
+      ["/api/companies", "/api/archivos"].includes(args[0]),
+    );
+    expect(calls.map((args: any[]) => args[0])).toEqual([
+      "/api/companies",
+      "/api/archivos",
+      "/api/archivos",
+    ]);
+    for (const args of calls.slice(1)) {
+      const payload = args[1] as FormData;
+      expect(payload.get("entityType")).toBe("empresa");
+      expect(payload.get("entityId")).toBe("company-with-documents");
+      expect(payload.get("documentKind")).toBe("cotizacion");
+    }
+  });
+
+  it("conserva la empresa y los documentos fallidos para reintentar sin duplicarla", async () => {
+    let failUpload = true;
+    mockedPost.mockImplementation((url: string) => {
+      if (url === "/api/companies") {
+        return Promise.resolve({
+          data: { id: "company-doc-retry", nombre: "Nueva" },
+        });
+      }
+      if (url === "/api/archivos" && failUpload) {
+        return Promise.reject(new Error("storage unavailable"));
+      }
+      return Promise.resolve({
+        data: {
+          id: "file-retry",
+          nombre: "cotizacion.pdf",
+          createdAt: "2026-12-02T12:00:00.000Z",
+        },
+      });
+    });
+    mockedPut.mockResolvedValue({
+      data: { id: "company-doc-retry", nombre: "Nueva" },
+    });
+    mountEmpresas({ companyList: [] });
+    await flushPromises();
+    await openNew();
+    await setControl("nombre", "Nueva");
+    const input = document.body.querySelector(
+      '[data-testid="company-documents-section"] input[type="file"]',
+    ) as HTMLInputElement;
+    Object.defineProperty(input, "files", {
+      value: [
+        new File(["%PDF-1.7"], "cotizacion.pdf", {
+          type: "application/pdf",
+        }),
+      ],
+    });
+    input.dispatchEvent(new Event("change", { bubbles: true }));
+    await submitForm();
+
+    expect(
+      document.body.querySelector('[data-testid="empresa-form"]'),
+    ).not.toBeNull();
+    expect(
+      document.body.querySelector('[data-testid="company-document-pending"]'),
+    ).not.toBeNull();
+    expect(
+      document.body.querySelector('[role="alert"]')?.textContent,
+    ).toContain("reintentar");
+
+    failUpload = false;
+    await submitForm();
+    expect(
+      mockedPost.mock.calls.filter(
+        (args: any[]) => args[0] === "/api/companies",
+      ),
+    ).toHaveLength(1);
+    expect(mockedPut).toHaveBeenCalledWith(
+      "/api/companies/company-doc-retry",
+      expect.any(Object),
+    );
+    expect(
+      mockedPost.mock.calls.filter(
+        (args: any[]) => args[0] === "/api/archivos",
+      ),
+    ).toHaveLength(2);
+    expect(
+      document.body.querySelector('[data-testid="empresa-form"]'),
+    ).toBeNull();
+  });
+
+  it("lista documentos existentes por fecha de subida descendente", async () => {
+    mountEmpresas();
+    const originalGet = mockedGet.getMockImplementation();
+    mockedGet.mockImplementation((url: string, config?: any) => {
+      if (url === "/api/archivos" && config?.params?.entityType === "empresa") {
+        return Promise.resolve({
+          data: [
+            {
+              id: "old-pdf",
+              nombre: "cotizacion-anterior.pdf",
+              mime: "application/pdf",
+              tamano: 1024,
+              createdAt: "2026-11-30T10:00:00.000Z",
+            },
+            {
+              id: "ignored-image",
+              nombre: "logo.png",
+              mime: "image/png",
+              createdAt: "2026-12-02T10:00:00.000Z",
+            },
+            {
+              id: "new-word",
+              nombre: "cotizacion-vigente.docx",
+              mime: "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+              tamano: 2048,
+              createdAt: "2026-12-02T10:00:00.000Z",
+            },
+          ],
+        });
+      }
+      return originalGet?.(url, config);
+    });
+    await flushPromises();
+    await selectCompany();
+    const edit = document.body.querySelector(
+      'button[title="Editar"]',
+    ) as HTMLButtonElement;
+    edit.click();
+    await flushPromises();
+    const rows = Array.from(
+      document.body.querySelectorAll(
+        '[data-testid="company-document-existing"]',
+      ),
+    );
+    expect(rows).toHaveLength(2);
+    expect(rows[0].textContent).toContain("cotizacion-vigente.docx");
+    expect(rows[1].textContent).toContain("cotizacion-anterior.pdf");
+    expect(rows[0].textContent).toContain("2026");
+    expect(rows[0].querySelector("a")?.getAttribute("href")).toBe(
+      "/api/archivos/new-word/download",
+    );
+    expect(
+      rows[0].querySelector('button[title="Eliminar documento"]'),
+    ).not.toBeNull();
   });
 
   it("adjunta PDF a una cotización desde la ficha reutilizando /api/archivos", async () => {

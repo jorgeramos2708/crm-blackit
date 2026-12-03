@@ -220,6 +220,7 @@ describe("Contactos", () => {
     await openNew();
 
     expect(control("propietarioId").value).toBe(admin.id);
+    expect(document.body.textContent).toContain("Ubicación trabajo");
     expect(document.body.querySelector('input[name="empresa"]')).toBeNull();
     await fillRequired();
     await setControl("rol", "Fundador");

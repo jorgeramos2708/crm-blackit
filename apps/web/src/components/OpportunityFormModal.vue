@@ -10,7 +10,7 @@
       class="space-y-4"
       @submit.prevent="guardar"
     >
-      <Field label="Nombre" required>
+      <Field label="Nombre de la oportunidad" required>
         <Input
           v-model="form.nombre"
           name="nombre"
@@ -83,7 +83,6 @@
           required
           class="w-full"
           :hex="stageHex(form.stageId)"
-          :disabled="stageClosed(editing?.stageId)"
         >
           <option value="" disabled>Selecciona una etapa...</option>
           <option v-for="stage in formStages" :key="stage.id" :value="stage.id">
@@ -201,10 +200,6 @@ const currentOwnerName = computed(() =>
 
 function stageHex(stageId) {
   return props.stages.find((stage) => stage.id === stageId)?.color || "";
-}
-function stageClosed(stageId) {
-  const outcome = props.stages.find((stage) => stage.id === stageId)?.outcome;
-  return outcome === "won" || outcome === "lost";
 }
 function firstStage(pipelineId) {
   const candidates = props.stages
