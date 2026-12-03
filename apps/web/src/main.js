@@ -33,6 +33,7 @@ import { redirectNegociosCrear } from "./router/opportunityRoutes";
 import axios from "axios";
 import { getRateLimitRetry } from "./utils/rateLimit";
 import { createThemeProvider } from "./composables/useTheme";
+import { installGlobalErrorHandlers } from "./utils/globalErrors";
 import autoAnimate from "@formkit/auto-animate";
 import "./style.css";
 
@@ -235,6 +236,7 @@ router.beforeEach(async (to, from, next) => {
 });
 
 const app = createApp(App);
+installGlobalErrorHandlers(app);
 app.use(pinia);
 app.use(router);
 app.use(createThemeProvider());

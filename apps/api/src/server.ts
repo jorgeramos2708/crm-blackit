@@ -5,6 +5,7 @@ import { registerAuthRoutes } from "./routes/index.js";
 import { connectDB } from "./db/index.js";
 import { connectRedis } from "./services/redis.js";
 import { isAllowedOrigin } from "./middleware/originGuard.js";
+import { registerErrorHandlers } from "./middleware/errorHandler.js";
 
 const app = Fastify({
   // Producción: solo warn+ (sin log por request); el 401-audit usa warn.
@@ -93,14 +94,7 @@ app.addContentTypeParser(
   },
 );
 
-// UUID malformado en params → 404 en vez de 500 (Postgres 22P02)
-app.setErrorHandler((error: any, req, reply) => {
-  const pgCode = error?.cause?.code || error?.code;
-  if (pgCode === "22P02") {
-    return reply.code(404).send({ error: "No encontrado", code: "NOT_FOUND" });
-  }
-  throw error;
-});
+registerErrorHandlers(app);
 
 await connectDB();
 await connectRedis();
