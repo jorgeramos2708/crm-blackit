@@ -30,6 +30,7 @@
               :class="collapsed ? 'w-12' : 'w-[190px]'"
               :animated="false"
               transparent
+              dark-background
             />
             <Tooltip
               :content="collapsed ? 'Expandir menú' : 'Contraer menú'"
@@ -203,6 +204,7 @@
               class="w-[190px]"
               :animated="false"
               transparent
+              dark-background
             />
           </div>
         </template>

@@ -13,7 +13,14 @@ export default defineConfig(({ mode }) => {
         : [
             VitePWA({
               registerType: "autoUpdate",
-              includeAssets: ["blackit-favicon.png", "blackit-logo.png"],
+              includeAssets: [
+                "blackit-favicon.png",
+                "blackit-favicon-512.png",
+                "blackit-logo.svg",
+                "blackit-mark.svg",
+                "blackit-mark-transparent.svg",
+                "blackit-mark-transparent-ink.svg",
+              ],
               manifest: {
                 name: "BLACKit! - CRM",
                 short_name: "BLACKit!",
@@ -35,6 +42,18 @@ export default defineConfig(({ mode }) => {
                   {
                     src: "/blackit-favicon.png",
                     sizes: "192x192",
+                    type: "image/png",
+                    purpose: "maskable",
+                  },
+                  {
+                    src: "/blackit-favicon-512.png",
+                    sizes: "512x512",
+                    type: "image/png",
+                    purpose: "any",
+                  },
+                  {
+                    src: "/blackit-favicon-512.png",
+                    sizes: "512x512",
                     type: "image/png",
                     purpose: "maskable",
                   },

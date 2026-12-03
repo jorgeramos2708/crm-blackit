@@ -30,6 +30,7 @@
             class="brand-logo-image"
             :animated="false"
             transparent
+            dark-background
           />
         </div>
 
