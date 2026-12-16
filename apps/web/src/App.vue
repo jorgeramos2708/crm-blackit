@@ -393,9 +393,6 @@
                     </span>
                   </button>
                 </template>
-                <DropdownMenuItem @select="toggleTheme">
-                  {{ theme === "dark" ? "Modo claro" : "Modo oscuro" }}
-                </DropdownMenuItem>
                 <DropdownMenuItem
                   v-if="fullAdmin"
                   @select="router.push('/settings')"

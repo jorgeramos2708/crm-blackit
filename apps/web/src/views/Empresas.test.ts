@@ -433,7 +433,7 @@ describe("Empresas", () => {
       "Contactos",
       "Oportunidades",
       "Cotizaciones",
-      "Archivos",
+      "Expediente",
       "Historial",
     ]) {
       expect(document.body.textContent).toContain(tab);

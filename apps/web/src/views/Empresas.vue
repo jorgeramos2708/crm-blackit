@@ -362,7 +362,7 @@
           </section>
 
           <section v-else-if="activeTab === 'archivos'">
-            <h3 class="font-medium text-sm mt-6 mb-2">Archivos</h3>
+            <h3 class="font-medium text-sm mt-6 mb-2">Expediente</h3>
             <ul class="divide-y divide-zinc-200 dark:divide-zinc-700 mb-2">
               <li
                 v-for="a in adjuntos"
@@ -852,7 +852,7 @@ const companyTabs = [
   { id: "contactos", label: "Contactos" },
   { id: "oportunidades", label: "Oportunidades" },
   { id: "cotizaciones", label: "Cotizaciones" },
-  { id: "archivos", label: "Archivos" },
+  { id: "archivos", label: "Expediente" },
   { id: "comentarios", label: "Comentarios" },
   { id: "historial", label: "Historial" },
 ];
