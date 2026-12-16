@@ -32,7 +32,7 @@
           class="space-y-2 flex-1 overflow-y-auto rounded-lg transition-colors"
           :class="
             dropTarget === col.estado && arrastrando
-              ? 'ring-2 ring-inset ring-blue-400/70 bg-blue-100/40 dark:bg-blue-500/10'
+              ? 'ring-2 ring-inset ring-[#4d7c0f]/70 dark:ring-[#c4ff02]/70 bg-[#ecfccb] dark:bg-[#111111]/40 dark:bg-[#1a1a1a]/10'
               : ''
           "
           @dragover.prevent="onDragOver(col.estado)"
@@ -42,7 +42,7 @@
           <div
             v-for="t in tareasPorEstado[col.estado] || []"
             :key="t.id"
-            class="p-2.5 rounded-lg bg-white dark:bg-zinc-800 border border-zinc-200 dark:border-zinc-700 transition-opacity"
+            class="p-2.5 rounded-lg bg-white dark:bg-[#111111] border border-zinc-200 dark:border-zinc-700 transition-opacity"
             :class="
               bloqueada(t)
                 ? 'cursor-default opacity-70'
@@ -233,14 +233,14 @@ const TITULOS = {
 };
 const COLOR_COLUMNA = {
   pendiente: "bg-amber-50 dark:bg-amber-900/15",
-  en_progreso: "bg-blue-50 dark:bg-blue-900/15",
+  en_progreso: "bg-[#ecfccb] dark:bg-[#111111] dark:bg-[#1a1a1a]/15",
   detenida: "bg-red-50 dark:bg-red-900/15",
   completada: "bg-green-50 dark:bg-green-900/15",
-  cancelada: "bg-zinc-100 dark:bg-zinc-800",
+  cancelada: "bg-zinc-100 dark:bg-[#111111]",
 };
 const COLOR_TEXTO = {
   pendiente: "text-amber-700 dark:text-amber-300",
-  en_progreso: "text-blue-700 dark:text-blue-300",
+  en_progreso: "text-[#3f6212] dark:text-[#c4ff02] dark:text-[#4d7c0f] dark:text-[#c4ff02]",
   detenida: "text-red-700 dark:text-red-300",
   completada: "text-green-700 dark:text-green-300",
   cancelada: "text-zinc-500 dark:text-zinc-400",

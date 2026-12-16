@@ -6,10 +6,10 @@
         class="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4"
         @click.self="dismiss"
       >
-        <div class="bg-white dark:bg-zinc-800 rounded-2xl shadow-xl max-w-md w-full p-6 animate-scale-in">
+        <div class="bg-white dark:bg-[#111111] rounded-2xl shadow-xl max-w-md w-full p-6 animate-scale-in">
           <div class="text-center mb-6">
-            <div class="w-16 h-16 mx-auto mb-4 rounded-full bg-blue-100 dark:bg-blue-900/30 flex items-center justify-center">
-              <Icon name="bell" class="h-8 w-8 text-blue-600 dark:text-blue-400" />
+            <div class="w-16 h-16 mx-auto mb-4 rounded-full bg-[#ecfccb] dark:bg-[#111111] dark:bg-[#1a1a1a] flex items-center justify-center">
+              <Icon name="bell" class="h-8 w-8 text-[#4d7c0f] dark:text-[#c4ff02] dark:text-[#4d7c0f] dark:text-[#c4ff02]" />
             </div>
             <h3 class="text-xl font-bold text-zinc-900 dark:text-zinc-100">Activar notificaciones</h3>
             <p class="text-zinc-600 dark:text-zinc-400 mt-2">
@@ -18,19 +18,19 @@
           </div>
 
           <div class="space-y-3 mb-6">
-            <div class="flex items-center gap-3 p-3 bg-zinc-50 dark:bg-zinc-700 rounded-lg">
+            <div class="flex items-center gap-3 p-3 bg-zinc-50 dark:bg-[#1a1a1a] rounded-lg">
               <Icon name="mail" class="h-5 w-5 text-zinc-500 shrink-0" />
               <span class="text-sm text-zinc-700 dark:text-zinc-300">Nuevos emails y respuestas</span>
             </div>
-            <div class="flex items-center gap-3 p-3 bg-zinc-50 dark:bg-zinc-700 rounded-lg">
+            <div class="flex items-center gap-3 p-3 bg-zinc-50 dark:bg-[#1a1a1a] rounded-lg">
               <Icon name="users" class="h-5 w-5 text-zinc-500 shrink-0" />
               <span class="text-sm text-zinc-700 dark:text-zinc-300">Tareas asignadas y menciones</span>
             </div>
-            <div class="flex items-center gap-3 p-3 bg-zinc-50 dark:bg-zinc-700 rounded-lg">
+            <div class="flex items-center gap-3 p-3 bg-zinc-50 dark:bg-[#1a1a1a] rounded-lg">
               <Icon name="alert-triangle" class="h-5 w-5 text-zinc-500 shrink-0" />
               <span class="text-sm text-zinc-700 dark:text-zinc-300">Recordatorios de reuniones</span>
             </div>
-            <div class="flex items-center gap-3 p-3 bg-zinc-50 dark:bg-zinc-700 rounded-lg">
+            <div class="flex items-center gap-3 p-3 bg-zinc-50 dark:bg-[#1a1a1a] rounded-lg">
               <Icon name="trending-up" class="h-5 w-5 text-zinc-500 shrink-0" />
               <span class="text-sm text-zinc-700 dark:text-zinc-300">Cambios en pipeline y oportunidades</span>
             </div>

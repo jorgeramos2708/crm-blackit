@@ -71,7 +71,7 @@ import { computed } from "vue";
 
 const props = defineProps({
   datos: { type: Array, default: () => [] },
-  color: { type: String, default: "#3b82f6" },
+  color: { type: String, default: "#4d7c0f" },
   animar: { type: Boolean, default: true },
   mostrarEtiquetas: { type: Boolean, default: true },
   ariaLabel: { type: String, default: "Gráfica de línea" },

@@ -16,8 +16,8 @@
         class="flex flex-col items-center gap-1 rounded-2xl p-3 transition-colors"
         :class="
           provider === 'microsoft'
-            ? 'text-[#0078D4]'
-            : 'text-zinc-400 hover:text-[#0078D4]'
+            ? 'text-[#4d7c0f]'
+            : 'text-zinc-400 hover:text-[#4d7c0f]'
         "
       >
         <img

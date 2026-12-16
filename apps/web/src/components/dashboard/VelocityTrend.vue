@@ -67,7 +67,7 @@
               type="monotone"
               dataKey="deals"
               name="Negocios"
-              :stroke="getColor('--crm-info', '#3b82f6')"
+              :stroke="getColor('--crm-info', '#4d7c0f')"
               strokeWidth={2}
               dot={false}
               activeDot={{ r: 6 }}
@@ -331,7 +331,7 @@ watch(period, fetchData);
   width: 28px;
   height: 28px;
   border-radius: 50%;
-  background: var(--crm-brand, #2563eb);
+  background: var(--crm-brand, #4d7c0f);
   color: white;
   display: flex;
   align-items: center;

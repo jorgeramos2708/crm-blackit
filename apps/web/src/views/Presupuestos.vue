@@ -35,7 +35,7 @@
         <tr
           v-for="p in presupuestos"
           :key="p.id"
-          class="hover:bg-zinc-50 dark:hover:bg-zinc-700/50"
+          class="hover:bg-zinc-50 dark:hover:bg-[#1a1a1a]/50"
         >
           <Td tone="strong" class="font-mono">{{ p.folio }}</Td>
           <td class="px-6 py-4 text-sm">
@@ -198,14 +198,14 @@
               type="number"
               min="0"
               placeholder="Cant."
-              class="col-span-2 px-3 py-2 rounded-lg border border-zinc-300 dark:border-zinc-600 bg-white dark:bg-zinc-700 text-sm"
+              class="col-span-2 px-3 py-2 rounded-lg border border-zinc-300 dark:border-zinc-600 bg-white dark:bg-[#1a1a1a] text-sm"
             />
             <input
               v-model.number="it.precio"
               type="number"
               min="0"
               placeholder="Precio"
-              class="col-span-3 px-3 py-2 rounded-lg border border-zinc-300 dark:border-zinc-600 bg-white dark:bg-zinc-700 text-sm"
+              class="col-span-3 px-3 py-2 rounded-lg border border-zinc-300 dark:border-zinc-600 bg-white dark:bg-[#1a1a1a] text-sm"
             />
             <button
               type="button"
@@ -227,7 +227,7 @@
                     type="number"
                     min="0"
                     max="100"
-                    class="w-full pl-3 pr-8 py-2 rounded-lg border border-zinc-300 dark:border-zinc-600 bg-white dark:bg-zinc-700 text-sm"
+                    class="w-full pl-3 pr-8 py-2 rounded-lg border border-zinc-300 dark:border-zinc-600 bg-white dark:bg-[#1a1a1a] text-sm"
                   />
                   <span
                     class="absolute right-3 top-1/2 -translate-y-1/2 text-sm text-zinc-500"
@@ -262,7 +262,7 @@
             <label class="block text-sm mb-1">Válido hasta</label>
             <FechaInput
               v-model="form.validez"
-              class="w-full px-3 py-2 rounded-lg border border-zinc-300 dark:border-zinc-600 bg-white dark:bg-zinc-700 text-sm"
+              class="w-full px-3 py-2 rounded-lg border border-zinc-300 dark:border-zinc-600 bg-white dark:bg-[#1a1a1a] text-sm"
             />
           </div>
         </div>
@@ -485,8 +485,8 @@ const totalCalc = computed(() =>
 
 const estadoClass = (e) =>
   ({
-    borrador: "bg-zinc-100 dark:bg-zinc-700 text-zinc-600 dark:text-zinc-300",
-    enviado: "bg-blue-100 dark:bg-blue-900/30 text-blue-700 dark:text-blue-300",
+    borrador: "bg-zinc-100 dark:bg-[#1a1a1a] text-zinc-600 dark:text-zinc-300",
+    enviado: "bg-[#ecfccb] dark:bg-[#111111] dark:bg-[#1a1a1a] text-[#3f6212] dark:text-[#c4ff02] dark:text-[#4d7c0f] dark:text-[#c4ff02]",
     aceptado:
       "bg-green-100 dark:bg-green-900/30 text-green-700 dark:text-green-300",
     rechazado: "bg-red-100 dark:bg-red-900/30 text-red-700 dark:text-red-300",

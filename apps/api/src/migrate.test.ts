@@ -179,7 +179,7 @@ describeMigration("historial del bootstrap", () => {
        FROM public.schema_migrations
        ORDER BY version`,
     );
-    expect(history.rows).toHaveLength(7);
+    expect(history.rows).toHaveLength(11);
     expect(history.rows[0]).toMatchObject({
       version: "001",
       name: "bootstrap",
@@ -427,7 +427,7 @@ describeMigration("historial del bootstrap", () => {
     const history = await pool.query(
       "SELECT count(*)::int AS count FROM public.schema_migrations",
     );
-    expect(history.rows[0].count).toBe(7);
+    expect(history.rows[0].count).toBe(11);
   }, 120_000);
 
   it("exige el admin explícito, mapea legado y audita roles desconocidos", async () => {
@@ -1694,23 +1694,23 @@ describeMigration("historial del bootstrap", () => {
         activo: true,
       },
       {
-        nombre: "Cierre",
-        key: "cierre",
-        outcome: "won",
+        nombre: "Seguimiento",
+        key: "seguimiento",
+        outcome: "open",
         orden: 8,
         es_inicial: false,
-        es_final: true,
+        es_final: false,
         probabilidad: 100,
         activo: true,
       },
       {
-        nombre: "Caído",
-        key: "caido",
-        outcome: "lost",
+        nombre: "Cierre",
+        key: "cierre",
+        outcome: "won",
         orden: 9,
         es_inicial: false,
         es_final: true,
-        probabilidad: 0,
+        probabilidad: 100,
         activo: true,
       },
       {
@@ -1724,13 +1724,13 @@ describeMigration("historial del bootstrap", () => {
         activo: true,
       },
       {
-        nombre: "Seguimiento",
-        key: "seguimiento",
-        outcome: "open",
+        nombre: "Caído",
+        key: "caido",
+        outcome: "lost",
         orden: 11,
         es_inicial: false,
-        es_final: false,
-        probabilidad: 100,
+        es_final: true,
+        probabilidad: 0,
         activo: true,
       },
     ]);

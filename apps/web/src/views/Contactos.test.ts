@@ -205,7 +205,6 @@ describe("Contactos", () => {
       ["empresaId", companies[0].id],
       ["email", "nuevo@acme.com"],
       ["telefono", "+52 55 1234 5678"],
-      ["propietarioId", admin.id],
     ] as const) {
       await setControl(field, "");
       await submitForm();
@@ -214,12 +213,12 @@ describe("Contactos", () => {
     }
   });
 
-  it("crea con owner del actor, empresa relacional y complementarios", async () => {
+  it("crea sin campo propietario, empresa relacional y complementarios", async () => {
     mountContactos({ lista: [] });
     await flushPromises();
     await openNew();
 
-    expect(control("propietarioId").value).toBe(admin.id);
+    expect(document.body.querySelector('[name="propietarioId"]')).toBeNull();
     expect(document.body.textContent).toContain("Ubicación trabajo");
     expect(document.body.querySelector('input[name="empresa"]')).toBeNull();
     await fillRequired();
@@ -236,17 +235,17 @@ describe("Contactos", () => {
         empresaId: companies[0].id,
         email: "nuevo@acme.com",
         telefono: "+52 55 1234 5678",
-        propietarioId: admin.id,
         rol: "Fundador",
         ubicacion: "Monterrey, NL",
         tipo: "tomador_decision",
       }),
     );
     expect(mockedPost.mock.calls[0][1]).not.toHaveProperty("empresa");
+    expect(mockedPost.mock.calls[0][1]).not.toHaveProperty("propietarioId");
   });
 
   it.each(["superadmin", "admin", "gerencial"])(
-    "%s asigna solo usuarios activos devueltos por /api/users",
+    "%s ya no ve campo de propietario en el formulario",
     async (role) => {
       const actor = actorFor(role);
       const scopedUsers = [{ ...actor }, sales, inactive];
@@ -254,41 +253,29 @@ describe("Contactos", () => {
       await flushPromises();
       await openNew();
 
-      const owner = control("propietarioId") as HTMLSelectElement;
-      expect(owner.disabled).toBe(false);
-      expect(owner.value).toBe(actor.id);
-      expect(owner.textContent).toContain(sales.name);
-      expect(owner.textContent).not.toContain(inactive.name);
+      expect(document.body.querySelector('[name="propietarioId"]')).toBeNull();
       await fillRequired();
-      await setControl("propietarioId", sales.id);
       await submitForm();
       expect(mockedPost).toHaveBeenCalledWith(
         "/api/contactos",
-        expect.objectContaining({ propietarioId: sales.id }),
+        expect.not.objectContaining({ propietarioId: expect.anything() }),
       );
     },
   );
 
-  it("Ventas conserva su propio owner, sin catálogo ni reasignación", async () => {
+  it("Ventas crea sin campo propietario y sin catálogo de usuarios", async () => {
     const salesActor = actorFor("ventas");
     mountContactos({ user: salesActor, lista: [] });
     await flushPromises();
     await openNew();
 
-    const owner = control("propietarioId") as HTMLSelectElement;
+    expect(document.body.querySelector('[name="propietarioId"]')).toBeNull();
     expect(mockedGet).not.toHaveBeenCalledWith("/api/users");
-    expect(owner.disabled).toBe(true);
-    expect(owner.value).toBe(salesActor.id);
-    expect(
-      Array.from(owner.options)
-        .filter((option) => option.value)
-        .map((option) => option.value),
-    ).toEqual([salesActor.id]);
     await fillRequired();
     await submitForm();
     expect(mockedPost).toHaveBeenCalledWith(
       "/api/contactos",
-      expect.objectContaining({ propietarioId: salesActor.id }),
+      expect.not.objectContaining({ propietarioId: expect.anything() }),
     );
     expect(document.body.querySelector('button[title="Eliminar"]')).toBeNull();
   });
@@ -333,7 +320,7 @@ describe("Contactos", () => {
     edit!.click();
     await flushPromises();
 
-    expect(control("propietarioId").value).toBe(admin.id);
+    expect(document.body.querySelector('[name="propietarioId"]')).toBeNull();
     await setControl("nombre", "");
     await submitForm();
     expect(mockedPut).not.toHaveBeenCalled();
@@ -348,7 +335,6 @@ describe("Contactos", () => {
         empresaId: companies[0].id,
         email: "nuevo@acme.com",
         telefono: "+52 55 1234 5678",
-        propietarioId: admin.id,
       }),
     );
   });
@@ -375,6 +361,6 @@ describe("Contactos", () => {
       document.body.querySelector('[data-testid="contacto-form"]'),
     ).not.toBeNull();
     expect(control("empresaId").value).toBe(companies[0].id);
-    expect(control("propietarioId").value).toBe(admin.id);
+    expect(document.body.querySelector('[name="propietarioId"]')).toBeNull();
   });
 });

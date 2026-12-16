@@ -25,7 +25,7 @@
         <select
           v-model="selectedPipelineId"
           aria-label="Pipeline"
-          class="w-full rounded-lg border border-zinc-300 bg-white px-3 py-2 dark:border-zinc-600 dark:bg-zinc-800"
+          class="w-full rounded-lg border border-zinc-300 bg-white px-3 py-2 dark:border-zinc-600 dark:bg-[#111111]"
           @change="selectPipeline"
         >
           <option
@@ -50,7 +50,7 @@
       v-if="selectedPipeline"
       v-model="pipelineNameDraft"
       aria-label="Nombre del pipeline"
-      class="w-full rounded-lg border border-zinc-300 bg-white px-3 py-2 text-sm dark:border-zinc-600 dark:bg-zinc-800"
+      class="w-full rounded-lg border border-zinc-300 bg-white px-3 py-2 text-sm dark:border-zinc-600 dark:bg-[#111111]"
     />
 
     <form
@@ -63,7 +63,7 @@
         required
         placeholder="Nuevo pipeline"
         aria-label="Nuevo pipeline"
-        class="min-w-0 flex-1 rounded-lg border border-zinc-300 bg-white px-3 py-2 text-sm dark:border-zinc-600 dark:bg-zinc-800"
+        class="min-w-0 flex-1 rounded-lg border border-zinc-300 bg-white px-3 py-2 text-sm dark:border-zinc-600 dark:bg-[#111111]"
       />
       <button
         type="submit"
@@ -74,7 +74,7 @@
     </form>
 
     <form
-      class="grid gap-2 rounded-xl bg-zinc-50 p-3 dark:bg-zinc-800/60 md:grid-cols-2 lg:grid-cols-5"
+      class="grid gap-2 rounded-xl bg-zinc-50 p-3 dark:bg-[#111111]/60 md:grid-cols-2 lg:grid-cols-5"
       data-testid="new-stage-form"
       @submit.prevent="createStage"
     >
@@ -84,19 +84,19 @@
         placeholder="Nombre de etapa"
         aria-label="Nombre de etapa"
         data-testid="new-stage-name"
-        class="rounded-lg border border-zinc-300 bg-white px-3 py-2 text-sm dark:border-zinc-600 dark:bg-zinc-800"
+        class="rounded-lg border border-zinc-300 bg-white px-3 py-2 text-sm dark:border-zinc-600 dark:bg-[#111111]"
       />
       <input
         v-model="newStage.key"
         placeholder="key (auto si vacía)"
         aria-label="Key de etapa"
         data-testid="new-stage-key"
-        class="rounded-lg border border-zinc-300 bg-white px-3 py-2 font-mono text-sm dark:border-zinc-600 dark:bg-zinc-800"
+        class="rounded-lg border border-zinc-300 bg-white px-3 py-2 font-mono text-sm dark:border-zinc-600 dark:bg-[#111111]"
       />
       <select
         v-model="newStage.outcome"
         aria-label="Outcome"
-        class="rounded-lg border border-zinc-300 bg-white px-3 py-2 text-sm dark:border-zinc-600 dark:bg-zinc-800"
+        class="rounded-lg border border-zinc-300 bg-white px-3 py-2 text-sm dark:border-zinc-600 dark:bg-[#111111]"
       >
         <option value="open">open</option>
         <option value="won">won</option>
@@ -108,7 +108,7 @@
         min="0"
         max="100"
         aria-label="Probabilidad"
-        class="rounded-lg border border-zinc-300 bg-white px-3 py-2 text-sm dark:border-zinc-600 dark:bg-zinc-800"
+        class="rounded-lg border border-zinc-300 bg-white px-3 py-2 text-sm dark:border-zinc-600 dark:bg-[#111111]"
       />
       <button
         type="submit"
@@ -141,13 +141,13 @@
                   v-model="edits[stage.id].nombre"
                   :data-testid="`stage-name-${stage.id}`"
                   aria-label="Nombre editable"
-                  class="rounded-lg border border-zinc-300 bg-white px-3 py-2 text-sm dark:border-zinc-600 dark:bg-zinc-800"
+                  class="rounded-lg border border-zinc-300 bg-white px-3 py-2 text-sm dark:border-zinc-600 dark:bg-[#111111]"
                 />
                 <input
                   v-model="edits[stage.id].color"
                   type="color"
                   aria-label="Color"
-                  class="h-10 w-full rounded border border-zinc-300 bg-white dark:border-zinc-600 dark:bg-zinc-800"
+                  class="h-10 w-full rounded border border-zinc-300 bg-white dark:border-zinc-600 dark:bg-[#111111]"
                 />
                 <input
                   v-model.number="edits[stage.id].probabilidad"
@@ -155,7 +155,7 @@
                   min="0"
                   max="100"
                   aria-label="Probabilidad editable"
-                  class="rounded-lg border border-zinc-300 bg-white px-3 py-2 text-sm dark:border-zinc-600 dark:bg-zinc-800"
+                  class="rounded-lg border border-zinc-300 bg-white px-3 py-2 text-sm dark:border-zinc-600 dark:bg-[#111111]"
                 />
               </div>
             </template>
@@ -230,7 +230,7 @@
             :id="`reassign-${stage.id}`"
             v-model="reassignTargets[stage.id]"
             :data-testid="`reassign-stage-${stage.id}`"
-            class="rounded border border-zinc-300 bg-white px-2 py-1.5 text-sm dark:border-zinc-600 dark:bg-zinc-800"
+            class="rounded border border-zinc-300 bg-white px-2 py-1.5 text-sm dark:border-zinc-600 dark:bg-[#111111]"
           >
             <option value="">Selecciona etapa activa…</option>
             <option
@@ -383,7 +383,7 @@ async function createStage() {
 function startEdit(stage) {
   edits[stage.id] = {
     nombre: stage.nombre,
-    color: stage.color || "#3b82f6",
+    color: stage.color || "#4d7c0f",
     probabilidad: stage.probabilidad,
   };
 }

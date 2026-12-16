@@ -60,7 +60,7 @@
         name="comentario"
         rows="3"
         maxlength="2000"
-        class="w-full rounded-lg border border-zinc-300 bg-white px-3 py-2 text-sm outline-none focus:border-zinc-900 dark:border-zinc-600 dark:bg-zinc-800 dark:focus:border-zinc-300"
+        class="w-full rounded-lg border border-zinc-300 bg-white px-3 py-2 text-sm outline-none focus:border-zinc-900 dark:border-zinc-600 dark:bg-[#111111] dark:focus:border-zinc-300"
         placeholder="Escribe un comentario..."
         :disabled="saving"
       />

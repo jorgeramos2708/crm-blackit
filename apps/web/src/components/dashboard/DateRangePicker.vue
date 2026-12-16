@@ -431,12 +431,12 @@ watch(() => props.modelValue, (newVal) => {
 }
 
 .date-range-picker__trigger:hover {
-  border-color: var(--crm-primary, #2563eb);
+  border-color: var(--crm-primary, #4d7c0f);
   background: var(--crm-bg, #fff);
 }
 
 .date-range-picker__trigger:focus-visible {
-  outline: 2px solid var(--crm-primary, #2563eb);
+  outline: 2px solid var(--crm-primary, #4d7c0f);
   outline-offset: 2px;
 }
 
@@ -538,13 +538,13 @@ watch(() => props.modelValue, (newVal) => {
 
 .date-range-picker__preset:hover {
   color: var(--crm-fg, #1c1917);
-  border-color: var(--crm-primary, #2563eb);
+  border-color: var(--crm-primary, #4d7c0f);
 }
 
 .date-range-picker__preset--active {
   color: var(--crm-brand-fg, #fff);
-  background: var(--crm-brand, #2563eb);
-  border-color: var(--crm-brand, #2563eb);
+  background: var(--crm-brand, #4d7c0f);
+  border-color: var(--crm-brand, #4d7c0f);
 }
 
 .date-range-picker__calendars {
@@ -626,22 +626,22 @@ watch(() => props.modelValue, (newVal) => {
 
 .calendar-day--today {
   font-weight: 600;
-  color: var(--crm-brand, #2563eb);
+  color: var(--crm-brand, #4d7c0f);
 }
 
 .calendar-day--selected {
-  background: var(--crm-brand, #2563eb);
+  background: var(--crm-brand, #4d7c0f);
   color: var(--crm-brand-fg, #fff);
   font-weight: 600;
 }
 
 .calendar-day--in-range {
-  background: color-mix(in srgb, var(--crm-brand, #2563eb) 15%, transparent);
+  background: color-mix(in srgb, var(--crm-brand, #4d7c0f) 15%, transparent);
 }
 
 .calendar-day--start,
 .calendar-day--end {
-  background: var(--crm-brand, #2563eb);
+  background: var(--crm-brand, #4d7c0f);
   color: var(--crm-brand-fg, #fff);
   font-weight: 600;
 }
@@ -695,13 +695,13 @@ watch(() => props.modelValue, (newVal) => {
 }
 
 .btn-primary {
-  background: var(--crm-brand, #2563eb);
+  background: var(--crm-brand, #4d7c0f);
   color: var(--crm-brand-fg, #fff);
-  border-color: var(--crm-brand, #2563eb);
+  border-color: var(--crm-brand, #4d7c0f);
 }
 
 .btn-primary:hover:not(:disabled) {
-  background: color-mix(in srgb, var(--crm-brand, #2563eb) 90%, black);
+  background: color-mix(in srgb, var(--crm-brand, #4d7c0f) 90%, black);
 }
 
 .btn-primary:disabled {

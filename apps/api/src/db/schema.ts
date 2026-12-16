@@ -893,6 +893,7 @@ export const archivos = pgTable(
     clave: text("clave").notNull(),
     entityType: varchar("entity_type", { length: 30 }).notNull(),
     entityId: uuid("entity_id").notNull(),
+    documentKind: varchar("document_kind", { length: 30 }),
     userId: uuid("user_id").references(() => users.id, {
       onDelete: "set null",
     }),

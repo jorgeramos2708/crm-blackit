@@ -152,9 +152,6 @@ const classes = computed(() => {
 });
 
 const btnStyle = computed(() => {
-  if (props.variant === "primary" || props.variant === "icon") {
-    return { background: "linear-gradient(135deg, var(--brand), var(--brand-hover))" };
-  }
   if (props.variant === "link") {
     return { color: "var(--brand)" };
   }
@@ -272,20 +269,31 @@ onMounted(() => {
 
 .btn-primary {
   @apply btn;
-  background: linear-gradient(135deg, var(--brand), var(--brand-hover));
-  color: var(--brand-fg);
-  box-shadow: var(--shadow-brand-sm);
+  background: #000000;
+  color: #ffffff;
+  box-shadow: 0 2px 8px -2px rgba(0, 0, 0, 0.3);
   border: none;
+}
+/* Noche: el primario invierte a blanco — máximo contraste sobre tarjetas negras */
+html.dark .btn-primary {
+  background: #ffffff;
+  color: #000000;
+  box-shadow: 0 2px 8px -2px rgba(0, 0, 0, 0.5);
+}
+html.dark .btn-primary:hover:not(:disabled):not(.loading) {
+  filter: brightness(0.92);
+  box-shadow: 0 8px 24px -4px rgba(0, 0, 0, 0.6);
+  transform: translateY(-1px);
 }
 .btn-primary:hover:not(:disabled):not(.loading) {
   filter: brightness(1.05);
-  box-shadow: var(--shadow-brand-md);
+  box-shadow: 0 8px 24px -4px rgba(0, 0, 0, 0.4);
   transform: translateY(-1px);
 }
 .btn-primary:active:not(:disabled):not(.loading) { transform: scale(0.97); }
 .btn-primary:focus-visible {
   @apply ring-2 ring-offset-2;
-  --tw-ring-color: var(--brand);
+  --tw-ring-color: #ffffff;
   --tw-ring-offset-color: var(--ring-offset);
 }
 
@@ -372,7 +380,15 @@ onMounted(() => {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  color: var(--brand-fg); /* fondo siempre brand gradient → icono blanco */
+  background: #000000;
+  border: 1px solid #000000;
+  color: #ffffff; /* icono blanco sobre fondo negro */
+}
+/* Noche: fondo elevado para no fundirse con tarjetas negras */
+html.dark .btn-icon {
+  background: #1a1a1a;
+  border: 1px solid #333333;
+  color: #ffffff;
 }
 
 .btn-pressed:active:not(:disabled):not(.loading) {

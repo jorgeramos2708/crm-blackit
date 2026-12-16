@@ -224,7 +224,7 @@
             <input
               type="checkbox"
               v-model="form.activo"
-              class="w-4 h-4 rounded border-zinc-300 text-blue-600 focus:ring-blue-500"
+              class="w-4 h-4 rounded border-zinc-300 text-[#4d7c0f] dark:text-[#c4ff02] focus:ring-[#4d7c0f] dark:focus:ring-[#c4ff02]"
             />
             <label class="text-sm">Habilitar este tipo de reunión</label>
           </div>

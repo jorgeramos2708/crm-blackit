@@ -4,7 +4,7 @@
       :value="alcance"
       name="alcance"
       aria-label="Alcance"
-      class="rounded-lg border border-zinc-300 bg-white px-3 py-2 text-sm dark:border-zinc-600 dark:bg-zinc-800"
+      class="rounded-lg border border-zinc-300 bg-white px-3 py-2 text-sm dark:border-zinc-600 dark:bg-[#111111]"
       @change="onScopeChange"
     >
       <option
@@ -20,7 +20,7 @@
       name="filtroPropietario"
       aria-label="Propietario"
       :disabled="isSales"
-      class="rounded-lg border border-zinc-300 bg-white px-3 py-2 text-sm disabled:opacity-60 dark:border-zinc-600 dark:bg-zinc-800"
+      class="rounded-lg border border-zinc-300 bg-white px-3 py-2 text-sm disabled:opacity-60 dark:border-zinc-600 dark:bg-[#111111]"
       @change="onOwnerChange"
     >
       <option v-if="!isSales" value="">

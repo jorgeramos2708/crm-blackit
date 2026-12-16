@@ -8,10 +8,6 @@
         alt=""
         class="login-bg-image"
       />
-      <template v-if="!fondoFoto && !fondoSolido">
-        <div class="login-gradient-orb orb-1" />
-        <div class="login-gradient-orb orb-2" />
-      </template>
       <div class="login-overlay" />
     </div>
 
@@ -100,13 +96,13 @@
             <!-- Remember Me & Submit -->
             <div class="form-footer">
               <label class="form-checkbox">
-                <input type="checkbox" v-model="rememberMe" class="checkbox-input" />
                 <span class="checkbox-box">
                   <svg v-if="rememberMe" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" class="h-4 w-4">
                     <path d="M20 6L9 17l-5-5" stroke-linecap="round" stroke-linejoin="round" />
                   </svg>
                 </span>
-                <span class="checkbox-label">Recordarme</span>
+                <span class="checkbox-label">Recuérdame</span>
+                <input type="checkbox" v-model="rememberMe" class="checkbox-input" id="remember-me" />
               </label>
             </div>
 
@@ -151,7 +147,7 @@
               class="sso-btn sso-google"
             >
               <svg class="h-5 w-5" viewBox="0 0 24 24" aria-hidden="true">
-                <path fill="#4285F4" d="M23.49 12.27c0-.79-.07-1.54-.19-2.27H12v4.51h6.47c-.29 1.48-1.14 2.73-2.4 3.58v3h3.86c2.26-2.09 3.56-5.17 3.56-8.82z" />
+                <path fill="#4d7c0f" d="M23.49 12.27c0-.79-.07-1.54-.19-2.27H12v4.51h6.47c-.29 1.48-1.14 2.73-2.4 3.58v3h3.86c2.26-2.09 3.56-5.17 3.56-8.82z" />
                 <path fill="#34A853" d="M12 24c3.24 0 5.95-1.08 7.93-2.91l-3.86-3c-1.08.72-2.45 1.16-4.07 1.16-3.13 0-5.78-2.11-6.73-4.96H1.29v3.09C3.26 21.3 7.31 24 12 24z" />
                 <path fill="#FBBC05" d="M5.27 14.29c-.25-.72-.38-1.49-.38-2.29s.14-1.57.38-2.29V6.62H1.29C.47 8.24 0 10.06 0 12s.47 3.76 1.29 5.38l3.98-3.09z" />
                 <path fill="#EA4335" d="M12 4.75c1.77 0 3.35.61 4.6 1.8l3.42-3.42C17.95 1.19 15.24 0 12 0 7.31 0 3.26 2.7 1.29 6.62l3.98 3.09C6.22 6.86 8.87 4.75 12 4.75z" />
@@ -168,7 +164,7 @@
               <svg class="h-5 w-5" viewBox="0 0 24 24" aria-hidden="true">
                 <rect x="1" y="1" width="10" height="10" fill="#F25022" rx="2" />
                 <rect x="13" y="1" width="10" height="10" fill="#7FBA00" rx="2" />
-                <rect x="1" y="13" width="10" height="10" fill="#00A4EF" rx="2" />
+                <rect x="1" y="13" width="10" height="10" fill="#4d7c0f" rx="2" />
                 <rect x="13" y="13" width="10" height="10" fill="#FFB900" rx="2" />
               </svg>
               Microsoft
@@ -192,6 +188,10 @@ import { useRouter, useRoute } from "vue-router";
 import { useAuthStore } from "../stores/auth";
 import axios from "axios";
 import { marca, loadMarca } from "../utils/marca";
+import {
+  encryptRememberPassword,
+  decryptRememberPassword,
+} from "../utils/secureRemember";
 import { toast } from "../utils/toast";
 import { Eye, EyeOff, AlertCircle } from "@lucide/vue";
 import BrandLogo from "../components/BrandLogo.vue";
@@ -210,12 +210,21 @@ const fondoSolido = computed(() => {
   return /^#[0-9a-fA-F]{6}$/.test(f) ? f : "";
 });
 
-const email = ref("");
+const REMEMBER_EMAIL_KEY = "blackit_remember_email";
+const REMEMBER_PASSWORD_KEY = "blackit_remember_password";
+
+const email = ref(localStorage.getItem(REMEMBER_EMAIL_KEY) || "");
+// La contraseña guardada viaja cifrada (AES-GCM); se descifra al cargar.
 const password = ref("");
+decryptRememberPassword(localStorage.getItem(REMEMBER_PASSWORD_KEY)).then(
+  (decrypted) => {
+    password.value = decrypted;
+  },
+);
 const verPassword = ref(false);
 const loading = ref(false);
 const error = ref(null);
-const rememberMe = ref(false);
+const rememberMe = ref(Boolean(localStorage.getItem(REMEMBER_EMAIL_KEY)));
 
 // Validation
 const emailError = ref("");
@@ -280,6 +289,18 @@ const handleSubmit = async () => {
   error.value = null;
   loading.value = true;
 
+  if (rememberMe.value) {
+    localStorage.setItem(REMEMBER_EMAIL_KEY, email.value);
+    encryptRememberPassword(password.value).then((encrypted) => {
+      if (encrypted) {
+        localStorage.setItem(REMEMBER_PASSWORD_KEY, encrypted);
+      }
+    });
+  } else {
+    localStorage.removeItem(REMEMBER_EMAIL_KEY);
+    localStorage.removeItem(REMEMBER_PASSWORD_KEY);
+  }
+
   try {
     const success = await authStore.login(email.value, password.value, rememberMe.value);
     if (success) {
@@ -343,42 +364,16 @@ watch(password, () => { if (error.value) error.value = null; });
 /* Background */
 .login-bg {
   @apply absolute inset-0 bg-[var(--bg)];
-  background: linear-gradient(135deg, var(--brand) 0%, color-mix(in srgb, var(--brand) 60%, black) 100%);
+  background: #000000;
 }
 
 .login-bg-image {
   @apply h-full w-full object-cover opacity-20;
 }
 
-.login-gradient-orb {
-  @apply absolute rounded-full opacity-30 blur-3xl;
-  background: linear-gradient(135deg, var(--brand), var(--brand-hover));
-}
-
-.orb-1 {
-  @apply -left-32 -top-32 h-80 w-80;
-  animation: orb-float 20s ease-in-out infinite;
-}
-
-.orb-2 {
-  @apply -right-32 -bottom-32 h-96 w-96;
-  animation: orb-float 25s ease-in-out infinite reverse;
-}
-
 .login-overlay {
   @apply absolute inset-0;
-  background: linear-gradient(180deg, rgba(15, 23, 42, 0.9) 0%, rgba(15, 23, 42, 0.7) 50%, rgba(15, 23, 42, 0.9) 100%);
-}
-
-@keyframes orb-float {
-  0%, 100% { transform: translate(0, 0) scale(1); }
-  25% { transform: translate(30px, -20px) scale(1.05); }
-  50% { transform: translate(-20px, 30px) scale(0.95); }
-  75% { transform: translate(20px, 20px) scale(1.02); }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .login-gradient-orb { animation: none !important; }
+  background: linear-gradient(180deg, rgba(0, 0, 0, 0.9) 0%, rgba(0, 0, 0, 0.7) 50%, rgba(0, 0, 0, 0.9) 100%);
 }
 
 /* Foreground */
@@ -431,13 +426,13 @@ watch(password, () => { if (error.value) error.value = null; });
 }
 
 .login-tagline {
-  @apply text-base text-white/70;
+  @apply text-base text-white;
   text-shadow: 0 1px 8px rgba(0, 0, 0, 0.4);
 }
 
 /* Card */
 .login-card {
-  @apply relative rounded-2xl bg-white/95 dark:bg-zinc-900/95 backdrop-blur-xl
+  @apply relative rounded-2xl bg-white/95 dark:bg-[#0a0a0a]/95 backdrop-blur-xl
          shadow-2xl border p-8;
   border-color: var(--card-border);
   animation: scale-in var(--duration-slower) var(--ease-spring);
@@ -446,7 +441,7 @@ watch(password, () => { if (error.value) error.value = null; });
 }
 
 html.dark .login-card {
-  background: rgba(17, 24, 39, 0.95);
+  background: rgba(10, 10, 10, 0.95);
   border-color: var(--card-border);
 }
 
@@ -486,7 +481,8 @@ html.dark .login-card {
 }
 
 .form-forgot {
-  @apply text-sm text-[var(--brand)] hover:underline transition-colors;
+  @apply text-sm font-medium hover:underline transition-colors;
+  color: #c4ff02;
 }
 
 .form-input-wrapper {
@@ -498,7 +494,7 @@ html.dark .login-card {
 }
 
 .form-input {
-  @apply w-full rounded-xl border bg-white dark:bg-zinc-800 px-4 py-3 pl-12 pr-12
+  @apply w-full rounded-xl border bg-white dark:bg-[#111111] px-4 py-3 pl-12 pr-12
          text-[var(--fg)] placeholder:text-[var(--fg-subtle)]
          outline-none transition-all duration-150 ease-out;
   border-color: var(--input-border);
@@ -513,7 +509,7 @@ html.dark .login-card {
 
 .form-input:focus + .form-input-icon,
 .form-input:not(:placeholder-shown) + .form-input-icon {
-  color: var(--brand);
+  color: #c4ff02;
 }
 
 .form-input-error {
@@ -530,8 +526,13 @@ html.dark .login-card {
 }
 
 .form-error {
-  @apply text-sm text-[var(--destructive)] flex items-center gap-1;
+  @apply text-sm flex items-center gap-1;
+  color: var(--fg);
   animation: fade-in var(--duration-fast) var(--ease-out);
+}
+
+html.dark .form-error {
+  color: #ffffff;
 }
 
 .form-footer {
@@ -539,11 +540,11 @@ html.dark .login-card {
 }
 
 .form-checkbox {
-  @apply flex items-center gap-2 cursor-pointer;
+  @apply flex items-center gap-2 cursor-pointer relative;
 }
 
 .checkbox-input {
-  @apply sr-only;
+  @apply absolute opacity-0 inset-0 w-full h-full z-10 cursor-pointer;
 }
 
 .checkbox-box {
@@ -553,18 +554,24 @@ html.dark .login-card {
   background: var(--input-bg);
 }
 
+/* Marcada: caja verde lima con palomita blanca (visible en ambos temas) */
+.form-checkbox:has(:checked) .checkbox-box {
+  background: #4d7c0f;
+  border-color: #4d7c0f;
+}
+
 .checkbox-box svg {
-  @apply text-[var(--brand-fg)];
-  color: var(--brand-fg);
+  @apply text-white;
+  color: #ffffff;
 }
 
 .form-checkbox:hover .checkbox-box {
-  border-color: var(--brand);
+  border-color: #c4ff02;
 }
 
 .form-checkbox:has(:focus-visible) .checkbox-box {
   @apply ring-2 ring-offset-2;
-  --tw-ring-color: var(--brand);
+  --tw-ring-color: #c4ff02;
 }
 
 .checkbox-label {
@@ -576,15 +583,15 @@ html.dark .login-card {
   @apply w-full rounded-xl py-3.5 px-4 font-semibold text-base
          transition-all duration-200 ease-out focus-ring
          disabled:opacity-50 disabled:pointer-events-none;
-  background: linear-gradient(135deg, var(--brand), var(--brand-hover));
-  color: var(--brand-fg);
-  box-shadow: var(--shadow-brand-sm);
+  background: #ffffff;
+  color: #000000;
+  box-shadow: 0 2px 8px -2px rgba(0, 0, 0, 0.4);
   border: none;
 }
 
 .login-submit:hover:not(:disabled) {
-  filter: brightness(1.05);
-  box-shadow: var(--shadow-brand-md);
+  filter: brightness(0.94);
+  box-shadow: 0 8px 24px -4px rgba(0, 0, 0, 0.5);
   transform: translateY(-1px);
 }
 
@@ -601,10 +608,19 @@ html.dark .login-card {
 }
 
 .login-attendance {
-  @apply mt-5 flex flex-col items-center gap-1 rounded-xl border border-zinc-200 bg-zinc-50 px-4 py-3 text-center text-sm dark:border-zinc-700 dark:bg-zinc-800/60;
+  @apply mt-5 flex flex-col items-center gap-1 rounded-xl border border-zinc-200 bg-zinc-50 px-4 py-3 text-center text-sm dark:border-zinc-700 dark:bg-[#111111]/60;
 }
 .login-attendance span { @apply text-xs text-[var(--fg-muted)]; }
-.login-attendance a { @apply font-medium text-[var(--brand)] hover:underline; }
+.login-attendance a { @apply font-medium hover:underline; color: #c4ff02; }
+
+/* Textos de apoyo: blanco puro en noche (sobre tarjeta negra); en día
+   conservan tono oscuro legible sobre la tarjeta blanca. */
+html.dark .login-attendance span,
+html.dark .login-divider span,
+html.dark .login-footer p,
+html.dark .version {
+  color: #ffffff;
+}
 
 /* Divider */
 .login-divider {
@@ -641,8 +657,8 @@ html.dark .login-card {
   transform: translateY(-1px);
 }
 
-.sso-google:focus-visible { --tw-ring-color: #4285F4; }
-.sso-microsoft:focus-visible { --tw-ring-color: #00A4EF; }
+.sso-google:focus-visible { --tw-ring-color: #4d7c0f; }
+.sso-microsoft:focus-visible { --tw-ring-color: #4d7c0f; }
 
 /* Footer */
 .login-footer {
@@ -654,7 +670,8 @@ html.dark .login-card {
 }
 
 .footer-link {
-  @apply text-[var(--brand)] hover:underline font-medium;
+  @apply hover:underline font-medium;
+  color: #c4ff02;
 }
 
 .version {

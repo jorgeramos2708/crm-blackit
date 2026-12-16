@@ -13,7 +13,7 @@
           aria-hidden="true"
         />
         <div
-          class="absolute inset-y-0 flex flex-col bg-white shadow-xl dark:bg-zinc-800 sheet-panel"
+          class="absolute inset-y-0 flex flex-col bg-white shadow-xl dark:bg-[#111111] sheet-panel"
           :class="[
             side === 'right'
               ? 'right-0 border-l border-zinc-200 dark:border-zinc-700'
@@ -31,7 +31,7 @@
               </slot>
               <button
                 type="button"
-                class="rounded-lg p-1.5 text-zinc-500 hover:bg-zinc-100 dark:hover:bg-zinc-700"
+                class="rounded-lg p-1.5 text-zinc-500 hover:bg-zinc-100 dark:hover:bg-[#1a1a1a]"
                 aria-label="Cerrar panel"
                 @click="emit('close')"
               >

@@ -34,7 +34,7 @@
         <tr
           v-for="p in productos"
           :key="p.id"
-          class="hover:bg-zinc-50 dark:hover:bg-zinc-700/50"
+          class="hover:bg-zinc-50 dark:hover:bg-[#1a1a1a]/50"
         >
           <Td primary>
             {{ p.nombre }}
@@ -115,7 +115,7 @@
               type="number"
               min="0"
               required
-              class="w-full px-3 py-2 rounded-lg border border-zinc-300 dark:border-zinc-600 bg-white dark:bg-zinc-700"
+              class="w-full px-3 py-2 rounded-lg border border-zinc-300 dark:border-zinc-600 bg-white dark:bg-[#1a1a1a]"
             />
           </div>
         </div>

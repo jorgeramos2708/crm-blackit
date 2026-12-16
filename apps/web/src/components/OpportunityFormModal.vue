@@ -97,7 +97,7 @@
           type="number"
           min="0"
           step="any"
-          class="w-full px-4 py-2 rounded-lg border border-zinc-300 dark:border-zinc-600 bg-white dark:bg-zinc-700"
+          class="w-full px-4 py-2 rounded-lg border border-zinc-300 dark:border-zinc-600 bg-white dark:bg-[#1a1a1a]"
         />
       </Field>
       <Field label="Probabilidad (%)">
@@ -107,7 +107,7 @@
           type="number"
           min="0"
           max="100"
-          class="w-full px-4 py-2 rounded-lg border border-zinc-300 dark:border-zinc-600 bg-white dark:bg-zinc-700"
+          class="w-full px-4 py-2 rounded-lg border border-zinc-300 dark:border-zinc-600 bg-white dark:bg-[#1a1a1a]"
         />
       </Field>
       <Field label="Descripción">
@@ -295,8 +295,28 @@ async function guardar() {
       await axios.put(`/api/oportunidades/${props.editing.id}`, payload);
       toast.exito("Oportunidad actualizada");
     } else {
-      await axios.post("/api/oportunidades", payload);
-      toast.exito("Oportunidad creada");
+      try {
+        await axios.post("/api/oportunidades", payload);
+        toast.exito("Oportunidad creada");
+      } catch (createError) {
+        // La empresa ya tiene una principal abierta: guardar como secundaria
+        // y avisar, en lugar de fallar.
+        if (
+          createError.response?.data?.code === "PRINCIPAL_CONFLICT" &&
+          payload.esPrincipal !== false
+        ) {
+          await axios.post("/api/oportunidades", {
+            ...payload,
+            esPrincipal: false,
+          });
+          toast.info(
+            "Ya existe una oportunidad principal para esta empresa; " +
+              "esta se guardó como secundaria.",
+          );
+        } else {
+          throw createError;
+        }
+      }
     }
     emit("saved");
   } catch (error) {

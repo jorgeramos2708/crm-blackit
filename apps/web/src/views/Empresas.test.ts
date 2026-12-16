@@ -654,6 +654,63 @@ describe("Empresas", () => {
     ).not.toBeNull();
   });
 
+  it("separa documentos por tipo: cotizaciones y expediente", async () => {
+    mountEmpresas();
+    const originalGet = mockedGet.getMockImplementation();
+    mockedGet.mockImplementation((url: string, config?: any) => {
+      if (url === "/api/archivos" && config?.params?.entityType === "empresa") {
+        return Promise.resolve({
+          data: [
+            {
+              id: "cot-1",
+              nombre: "cotizacion-vigente.pdf",
+              mime: "application/pdf",
+              tamano: 1024,
+              documentKind: "cotizacion",
+              createdAt: "2026-12-02T10:00:00.000Z",
+            },
+            {
+              id: "exp-1",
+              nombre: "acta-constitutiva.pdf",
+              mime: "application/pdf",
+              tamano: 2048,
+              documentKind: "expediente",
+              createdAt: "2026-12-01T10:00:00.000Z",
+            },
+          ],
+        });
+      }
+      return originalGet?.(url, config);
+    });
+    await flushPromises();
+    await selectCompany();
+    const edit = document.body.querySelector(
+      'button[title="Editar"]',
+    ) as HTMLButtonElement;
+    edit.click();
+    await flushPromises();
+
+    const cotizaciones = document.body.querySelector(
+      '[data-testid="company-cotizaciones"]',
+    )!;
+    const expediente = document.body.querySelector(
+      '[data-testid="company-expediente"]',
+    )!;
+    expect(cotizaciones.textContent).toContain("cotizacion-vigente.pdf");
+    expect(cotizaciones.textContent).not.toContain("acta-constitutiva.pdf");
+    expect(expediente.textContent).toContain("acta-constitutiva.pdf");
+    expect(expediente.textContent).not.toContain("cotizacion-vigente.pdf");
+    expect(
+      document.body.querySelector('[data-testid="company-cotizaciones"] h4')
+        ?.textContent,
+    ).toBe("Cotizaciones");
+    expect(
+      document.body.querySelector('[data-testid="company-expediente"] h4')
+        ?.textContent,
+    ).toBe("Expediente");
+    expect(document.body.textContent).toContain("Cotizaciones y Expediente");
+  });
+
   it("adjunta PDF a una cotización desde la ficha reutilizando /api/archivos", async () => {
     mountEmpresas();
     await flushPromises();

@@ -15,7 +15,7 @@
         :side="side"
         :align="align"
         :side-offset="sideOffset"
-        class="z-[90] min-w-[180px] overflow-hidden rounded-xl border border-zinc-200 bg-white p-1.5 shadow-lg dark:border-zinc-700 dark:bg-zinc-800"
+        class="z-[90] min-w-[180px] overflow-hidden rounded-xl border border-zinc-200 bg-white p-1.5 shadow-lg dark:border-zinc-700 dark:bg-[#111111]"
         :class="`ddm-${side}`"
       >
         <slot />

@@ -36,9 +36,9 @@
             v-for="e in empresas"
             :key="e.id"
             @click="seleccionar(e)"
-            class="px-6 py-4 hover:bg-zinc-50 dark:hover:bg-zinc-700/50 cursor-pointer"
+            class="px-6 py-4 hover:bg-zinc-50 dark:hover:bg-[#1a1a1a]/50 cursor-pointer"
             :class="{
-              'bg-zinc-100 dark:bg-zinc-700/70': selected?.id === e.id,
+              'bg-zinc-100 dark:bg-[#1a1a1a]/70': selected?.id === e.id,
             }"
           >
             <div class="font-medium text-zinc-900 dark:text-zinc-100">
@@ -406,7 +406,7 @@
             <label
               v-if="canEdit"
               title="Subir archivo"
-              class="inline-block px-4 py-2 rounded-lg border border-zinc-300 dark:border-zinc-600 text-sm hover:bg-zinc-50 dark:hover:bg-zinc-700 cursor-pointer"
+              class="inline-block px-4 py-2 rounded-lg border border-zinc-300 dark:border-zinc-600 text-sm hover:bg-zinc-50 dark:hover:bg-[#1a1a1a] cursor-pointer"
             >
               Subir archivo
               <input type="file" class="hidden" @change="subirArchivo" />
@@ -430,7 +430,7 @@
                 class="text-sm border-l-2 border-zinc-200 dark:border-zinc-700 pl-3"
               >
                 <span
-                  class="inline-block text-[10px] uppercase tracking-wide px-1.5 py-0.5 rounded bg-zinc-100 dark:bg-zinc-700 text-zinc-500 mr-1"
+                  class="inline-block text-[10px] uppercase tracking-wide px-1.5 py-0.5 rounded bg-zinc-100 dark:bg-[#1a1a1a] text-zinc-500 mr-1"
                   >{{ it.kind }}</span
                 >
                 <span v-if="it.kind === 'actividad'">{{ it.data.titulo }}</span>
@@ -467,7 +467,7 @@
         class="space-y-4"
         @submit.prevent="guardar"
       >
-        <Field label="Nombre" required>
+        <Field label="Nombre Comercial" required>
           <Input
             v-model="form.nombre"
             name="nombre"
@@ -559,98 +559,211 @@
         </Field>
         <section
           data-testid="company-documents-section"
-          class="space-y-3 rounded-lg border border-zinc-200 p-3 dark:border-zinc-700"
+          class="space-y-4 rounded-lg border border-zinc-200 p-3 dark:border-zinc-700"
         >
-          <div class="flex flex-wrap items-start justify-between gap-2">
-            <div>
-              <h3 class="text-sm font-medium">Cotizaciones y documentos</h3>
-              <p class="text-xs text-zinc-500">
-                PDF, Word o Excel. Máximo 25 MB por archivo.
-              </p>
+          <h3 class="text-sm font-medium">Cotizaciones y Expediente</h3>
+
+          <!-- Cotizaciones -->
+          <div
+            data-testid="company-cotizaciones"
+            class="space-y-3 rounded-lg bg-zinc-50 p-3 dark:bg-[#111111]/60"
+          >
+            <div class="flex flex-wrap items-start justify-between gap-2">
+              <div>
+                <h4 class="text-sm font-medium">Cotizaciones</h4>
+                <p class="text-xs text-zinc-500">
+                  PDF, Word o Excel. Máximo 25 MB por archivo.
+                </p>
+              </div>
+              <label
+                class="inline-block cursor-pointer rounded-lg border border-zinc-300 px-3 py-1.5 text-xs hover:bg-zinc-50 dark:border-zinc-600 dark:hover:bg-[#1a1a1a]"
+              >
+                Agregar cotizaciones
+                <input
+                  type="file"
+                  class="hidden"
+                  multiple
+                  :accept="COMPANY_DOCUMENT_ACCEPT"
+                  @change="seleccionarDocumentos($event, 'cotizacion')"
+                />
+              </label>
             </div>
-            <label
-              class="inline-block cursor-pointer rounded-lg border border-zinc-300 px-3 py-1.5 text-xs hover:bg-zinc-50 dark:border-zinc-600 dark:hover:bg-zinc-700"
+            <p
+              v-if="documentosErrorCotizaciones"
+              role="alert"
+              class="text-xs text-red-600 dark:text-red-400"
             >
-              Agregar documentos
-              <input
-                type="file"
-                class="hidden"
-                multiple
-                :accept="COMPANY_DOCUMENT_ACCEPT"
-                @change="seleccionarDocumentos"
-              />
-            </label>
-          </div>
-          <p
-            v-if="documentosError"
-            role="alert"
-            class="text-xs text-red-600 dark:text-red-400"
-          >
-            {{ documentosError }}
-          </p>
-          <p v-if="documentosCargando" class="text-xs text-zinc-500">
-            Cargando documentos...
-          </p>
-          <ul
-            v-if="documentosEmpresa.length || documentosPendientes.length"
-            class="max-h-64 space-y-2 overflow-y-auto"
-          >
-            <li
-              v-for="archivo in documentosEmpresa"
-              :key="archivo.id"
-              data-testid="company-document-existing"
-              class="flex flex-wrap items-center justify-between gap-2 rounded bg-zinc-50 px-2 py-2 text-xs dark:bg-zinc-800/60"
+              {{ documentosErrorCotizaciones }}
+            </p>
+            <p v-if="documentosCargando" class="text-xs text-zinc-500">
+              Cargando documentos...
+            </p>
+            <ul
+              v-if="documentosCotizaciones.length || pendientesCotizaciones.length"
+              class="max-h-64 space-y-2 overflow-y-auto"
             >
-              <div class="min-w-0">
-                <div class="truncate font-medium" :title="archivo.nombre">
-                  {{ archivo.nombre }}
+              <li
+                v-for="archivo in documentosCotizaciones"
+                :key="archivo.id"
+                data-testid="company-document-existing"
+                class="flex flex-wrap items-center justify-between gap-2 rounded bg-white px-2 py-2 text-xs dark:bg-[#0a0a0a]"
+              >
+                <div class="min-w-0">
+                  <div class="truncate font-medium" :title="archivo.nombre">
+                    {{ archivo.nombre }}
+                  </div>
+                  <div class="text-zinc-500">
+                    {{ formatCompanyDocumentSize(archivo.tamano) }} · Subido:
+                    {{ formatCompanyDocumentDate(archivo.createdAt || archivo.created_at) }}
+                  </div>
                 </div>
-                <div class="text-zinc-500">
-                  {{ formatCompanyDocumentSize(archivo.tamano) }} · Subido:
-                  {{ formatCompanyDocumentDate(archivo.createdAt || archivo.created_at) }}
+                <div class="flex items-center gap-1">
+                  <Btn
+                    variant="link"
+                    :href="`/api/archivos/${archivo.id}/download`"
+                    target="_blank"
+                    >Descargar</Btn
+                  >
+                  <Btn
+                    v-if="canDelete"
+                    type="button"
+                    variant="ghost"
+                    title="Eliminar documento"
+                    aria-label="Eliminar documento"
+                    @click="borrarDocumentoEmpresa(archivo)"
+                  >
+                    <Icon name="eliminar" class="h-4 w-4" />
+                  </Btn>
                 </div>
-              </div>
-              <div class="flex items-center gap-1">
+              </li>
+              <li
+                v-for="(archivo, index) in pendientesCotizaciones"
+                :key="`cot-${archivo.name}-${archivo.lastModified}-${index}`"
+                data-testid="company-document-pending"
+                class="flex items-center justify-between gap-2 rounded border border-dashed border-zinc-300 px-2 py-2 text-xs dark:border-zinc-600"
+              >
+                <div class="min-w-0">
+                  <div class="truncate font-medium" :title="archivo.name">
+                    {{ archivo.name }}
+                  </div>
+                  <div class="text-zinc-500">
+                    {{ formatCompanyDocumentSize(archivo.size) }} · Pendiente
+                  </div>
+                </div>
                 <Btn
-                  variant="link"
-                  :href="`/api/archivos/${archivo.id}/download`"
-                  target="_blank"
-                  >Descargar</Btn
-                >
-                <Btn
-                  v-if="canDelete"
                   type="button"
-                  variant="ghost"
-                  title="Eliminar documento"
-                  aria-label="Eliminar documento"
-                  @click="borrarDocumentoEmpresa(archivo)"
+                  variant="link"
+                  @click="quitarDocumentoPendiente('cotizacion', index)"
                 >
-                  <Icon name="eliminar" class="h-4 w-4" />
+                  Quitar
                 </Btn>
+              </li>
+            </ul>
+            <p v-else class="text-xs text-zinc-500">
+              No hay cotizaciones cargadas.
+            </p>
+          </div>
+
+          <!-- Expediente -->
+          <div
+            data-testid="company-expediente"
+            class="space-y-3 rounded-lg bg-zinc-50 p-3 dark:bg-[#111111]/60"
+          >
+            <div class="flex flex-wrap items-start justify-between gap-2">
+              <div>
+                <h4 class="text-sm font-medium">Expediente</h4>
+                <p class="text-xs text-zinc-500">
+                  PDF, Word o Excel. Máximo 25 MB por archivo.
+                </p>
               </div>
-            </li>
-            <li
-              v-for="(archivo, index) in documentosPendientes"
-              :key="`${archivo.name}-${archivo.lastModified}-${index}`"
-              data-testid="company-document-pending"
-              class="flex items-center justify-between gap-2 rounded border border-dashed border-zinc-300 px-2 py-2 text-xs dark:border-zinc-600"
+              <label
+                class="inline-block cursor-pointer rounded-lg border border-zinc-300 px-3 py-1.5 text-xs hover:bg-zinc-50 dark:border-zinc-600 dark:hover:bg-[#1a1a1a]"
+              >
+                Agregar expediente
+                <input
+                  type="file"
+                  class="hidden"
+                  multiple
+                  :accept="COMPANY_DOCUMENT_ACCEPT"
+                  @change="seleccionarDocumentos($event, 'expediente')"
+                />
+              </label>
+            </div>
+            <p
+              v-if="documentosErrorExpediente"
+              role="alert"
+              class="text-xs text-red-600 dark:text-red-400"
             >
-              <div class="min-w-0">
-                <div class="truncate font-medium" :title="archivo.name">
-                  {{ archivo.name }}
+              {{ documentosErrorExpediente }}
+            </p>
+            <p v-if="documentosCargando" class="text-xs text-zinc-500">
+              Cargando documentos...
+            </p>
+            <ul
+              v-if="documentosExpediente.length || pendientesExpediente.length"
+              class="max-h-64 space-y-2 overflow-y-auto"
+            >
+              <li
+                v-for="archivo in documentosExpediente"
+                :key="archivo.id"
+                data-testid="company-document-existing"
+                class="flex flex-wrap items-center justify-between gap-2 rounded bg-white px-2 py-2 text-xs dark:bg-[#0a0a0a]"
+              >
+                <div class="min-w-0">
+                  <div class="truncate font-medium" :title="archivo.nombre">
+                    {{ archivo.nombre }}
+                  </div>
+                  <div class="text-zinc-500">
+                    {{ formatCompanyDocumentSize(archivo.tamano) }} · Subido:
+                    {{ formatCompanyDocumentDate(archivo.createdAt || archivo.created_at) }}
+                  </div>
                 </div>
-                <div class="text-zinc-500">
-                  {{ formatCompanyDocumentSize(archivo.size) }} · Pendiente
+                <div class="flex items-center gap-1">
+                  <Btn
+                    variant="link"
+                    :href="`/api/archivos/${archivo.id}/download`"
+                    target="_blank"
+                    >Descargar</Btn
+                  >
+                  <Btn
+                    v-if="canDelete"
+                    type="button"
+                    variant="ghost"
+                    title="Eliminar documento"
+                    aria-label="Eliminar documento"
+                    @click="borrarDocumentoEmpresa(archivo)"
+                  >
+                    <Icon name="eliminar" class="h-4 w-4" />
+                  </Btn>
                 </div>
-              </div>
-              <Btn type="button" variant="link" @click="quitarDocumentoPendiente(index)">
-                Quitar
-              </Btn>
-            </li>
-          </ul>
-          <p v-else class="text-xs text-zinc-500">
-            No hay documentos de cotización.
-          </p>
+              </li>
+              <li
+                v-for="(archivo, index) in pendientesExpediente"
+                :key="`exp-${archivo.name}-${archivo.lastModified}-${index}`"
+                data-testid="company-document-pending"
+                class="flex items-center justify-between gap-2 rounded border border-dashed border-zinc-300 px-2 py-2 text-xs dark:border-zinc-600"
+              >
+                <div class="min-w-0">
+                  <div class="truncate font-medium" :title="archivo.name">
+                    {{ archivo.name }}
+                  </div>
+                  <div class="text-zinc-500">
+                    {{ formatCompanyDocumentSize(archivo.size) }} · Pendiente
+                  </div>
+                </div>
+                <Btn
+                  type="button"
+                  variant="link"
+                  @click="quitarDocumentoPendiente('expediente', index)"
+                >
+                  Quitar
+                </Btn>
+              </li>
+            </ul>
+            <p v-else class="text-xs text-zinc-500">
+              No hay documentos de expediente.
+            </p>
+          </div>
         </section>
         <Field label="Condiciones de compra">
           <Input
@@ -953,10 +1066,18 @@ const borrarArchivo = async (a) => {
   }
 };
 
-const documentosEmpresa = ref([]);
-const documentosPendientes = ref([]);
-const documentosError = ref("");
+const documentosCotizaciones = ref([]);
+const documentosExpediente = ref([]);
+const pendientesCotizaciones = ref([]);
+const pendientesExpediente = ref([]);
+const documentosErrorCotizaciones = ref("");
+const documentosErrorExpediente = ref("");
 const documentosCargando = ref(false);
+
+const documentosPorKind = (kind) =>
+  kind === "cotizacion"
+    ? { lista: documentosCotizaciones, pendientes: pendientesCotizaciones, error: documentosErrorCotizaciones }
+    : { lista: documentosExpediente, pendientes: pendientesExpediente, error: documentosErrorExpediente };
 
 const cargarDocumentosEmpresa = async (empresaId) => {
   documentosCargando.value = true;
@@ -964,25 +1085,31 @@ const cargarDocumentosEmpresa = async (empresaId) => {
     const { data } = await axios.get("/api/archivos", {
       params: { entityType: "empresa", entityId: empresaId },
     });
-    documentosEmpresa.value = sortCompanyDocuments(
-      (data || []).filter(isCompanyDocumentRecord),
+    const records = (data || []).filter(isCompanyDocumentRecord);
+    documentosCotizaciones.value = sortCompanyDocuments(
+      records.filter((file) => file.documentKind === "cotizacion"),
+    );
+    documentosExpediente.value = sortCompanyDocuments(
+      records.filter((file) => file.documentKind !== "cotizacion"),
     );
   } catch (e) {
-    documentosEmpresa.value = [];
-    documentosError.value =
+    documentosCotizaciones.value = [];
+    documentosExpediente.value = [];
+    documentosErrorCotizaciones.value =
       e.response?.data?.error || "No se pudieron cargar los documentos";
   } finally {
     documentosCargando.value = false;
   }
 };
 
-const seleccionarDocumentos = (event) => {
+const seleccionarDocumentos = (event, kind) => {
   const files = Array.from(event.target.files || []);
   const invalid = [];
   const duplicate = [];
+  const grupo = documentosPorKind(kind);
   const known = new Set([
-    ...documentosEmpresa.value.map((file) => file.nombre.toLowerCase()),
-    ...documentosPendientes.value.map((file) => file.name.toLowerCase()),
+    ...grupo.lista.value.map((file) => file.nombre.toLowerCase()),
+    ...grupo.pendientes.value.map((file) => file.name.toLowerCase()),
   ]);
   for (const file of files) {
     if (!isCompanyDocumentFile(file)) {
@@ -994,7 +1121,7 @@ const seleccionarDocumentos = (event) => {
       continue;
     }
     known.add(file.name.toLowerCase());
-    documentosPendientes.value.push(file);
+    grupo.pendientes.value.push(file);
   }
   const errors = [];
   if (invalid.length) {
@@ -1003,35 +1130,36 @@ const seleccionarDocumentos = (event) => {
   if (duplicate.length) {
     errors.push(`Ya agregados: ${duplicate.join(", ")}`);
   }
-  documentosError.value = errors.join(" · ");
+  grupo.error.value = errors.join(" · ");
   event.target.value = "";
 };
 
-const quitarDocumentoPendiente = (index) => {
-  documentosPendientes.value.splice(index, 1);
+const quitarDocumentoPendiente = (kind, index) => {
+  documentosPorKind(kind).pendientes.value.splice(index, 1);
 };
 
-const subirDocumentosPendientes = async (empresaId) => {
-  const pending = [...documentosPendientes.value];
+const subirDocumentosPendientes = async (empresaId, kind) => {
+  const grupo = documentosPorKind(kind);
+  const pending = [...grupo.pendientes.value];
   const failed = [];
   for (const file of pending) {
     const data = new FormData();
     data.append("file", file);
     data.append("entityType", "empresa");
     data.append("entityId", empresaId);
-    data.append("documentKind", "cotizacion");
+    data.append("documentKind", kind);
     try {
       const response = await axios.post("/api/archivos", data);
-      documentosEmpresa.value = sortCompanyDocuments([
+      grupo.lista.value = sortCompanyDocuments([
         response.data,
-        ...documentosEmpresa.value,
+        ...grupo.lista.value,
       ]);
     } catch {
       failed.push(file);
     }
   }
-  documentosPendientes.value = failed;
-  documentosError.value = failed.length
+  grupo.pendientes.value = failed;
+  grupo.error.value = failed.length
     ? `${failed.length} documento(s) no se pudieron subir. Puedes reintentar sin volver a crear la empresa.`
     : "";
   return failed;
@@ -1045,7 +1173,11 @@ const borrarDocumentoEmpresa = async (archivo) => {
   if (!(await confirmar(`¿Eliminar ${archivo.nombre}?`))) return;
   try {
     await axios.delete(`/api/archivos/${archivo.id}`);
-    documentosEmpresa.value = documentosEmpresa.value.filter(
+    const esCotizacion = archivo.documentKind === "cotizacion";
+    const grupo = documentosPorKind(
+      esCotizacion ? "cotizacion" : "expediente",
+    );
+    grupo.lista.value = grupo.lista.value.filter(
       (file) => file.id !== archivo.id,
     );
     if (selected.value?.id === editing.value?.id) {
@@ -1060,9 +1192,12 @@ const openModal = async (empresa) => {
   if (!canEdit.value) return;
   editing.value = empresa;
   form.value = makeForm(empresa);
-  documentosEmpresa.value = [];
-  documentosPendientes.value = [];
-  documentosError.value = "";
+  documentosCotizaciones.value = [];
+  documentosExpediente.value = [];
+  pendientesCotizaciones.value = [];
+  pendientesExpediente.value = [];
+  documentosErrorCotizaciones.value = "";
+  documentosErrorExpediente.value = "";
   showModal.value = true;
   if (empresa?.id) await cargarDocumentosEmpresa(empresa.id);
 };
@@ -1116,7 +1251,11 @@ const guardar = async () => {
     }
     const savedCompany = { ...editingRecord, ...responseCompany, id: companyId };
     editing.value = savedCompany;
-    const failedDocuments = await subirDocumentosPendientes(companyId);
+    const [failedCotizaciones, failedExpediente] = await Promise.all([
+      subirDocumentosPendientes(companyId, "cotizacion"),
+      subirDocumentosPendientes(companyId, "expediente"),
+    ]);
+    const failedDocuments = [...failedCotizaciones, ...failedExpediente];
     await fetchEmpresas();
     if (failedDocuments.length) {
       toast.error(

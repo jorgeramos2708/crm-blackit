@@ -208,7 +208,7 @@ onUnmounted(() => {
 }
 .attendance-orb {
   @apply pointer-events-none absolute rounded-full opacity-25 blur-3xl;
-  background: var(--brand, #2563eb);
+  background: var(--brand, #4d7c0f);
 }
 .attendance-orb-one { @apply -left-28 -top-28 h-80 w-80; }
 .attendance-orb-two { @apply -bottom-32 -right-32 h-96 w-96; }
@@ -217,7 +217,7 @@ onUnmounted(() => {
 .attendance-logo { @apply mx-auto mb-4 block w-64 max-w-full; }
 .attendance-header p { @apply text-sm; }
 .attendance-card {
-  @apply rounded-2xl border border-white/15 bg-white p-7 shadow-2xl dark:bg-zinc-900;
+  @apply rounded-2xl border border-white/15 bg-white p-7 shadow-2xl dark:bg-[#0a0a0a];
 }
 .attendance-card h1 { @apply mb-2 text-center text-2xl font-bold text-zinc-900 dark:text-zinc-100; }
 .attendance-help { @apply mb-6 text-center text-sm text-zinc-500; }
@@ -225,7 +225,7 @@ onUnmounted(() => {
 .attendance-tenant small { @apply font-normal text-zinc-500; }
 .attendance-label { @apply mb-2 block text-sm font-medium text-zinc-700 dark:text-zinc-300; }
 .attendance-input {
-  @apply mb-5 w-full rounded-xl border border-zinc-300 bg-white px-4 py-3 text-lg text-zinc-900 outline-none focus:border-blue-500 focus:ring-4 focus:ring-blue-100 dark:border-zinc-600 dark:bg-zinc-800 dark:text-zinc-100;
+  @apply mb-5 w-full rounded-xl border border-zinc-300 bg-white px-4 py-3 text-lg text-zinc-900 outline-none focus:border-[#4d7c0f] dark:border-[#c4ff02] focus:ring-4 focus:ring-[#ecfccb] dark:focus:ring-[#1a1a1a] dark:border-zinc-600 dark:bg-[#111111] dark:text-zinc-100;
 }
 .attendance-actions { @apply mt-6 grid grid-cols-1 gap-3 sm:grid-cols-2; }
 .attendance-button {

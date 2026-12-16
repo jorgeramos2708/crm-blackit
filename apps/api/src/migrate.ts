@@ -17,6 +17,10 @@ import {
 } from "./migrations/pipelineStages.js";
 import { ATTENDANCE_SQL } from "./migrations/attendance.js";
 import { PIPELINE_CUSTOMER_STAGES_SQL } from "./migrations/pipelineCustomerStages.js";
+import { ARCHIVOS_DOCUMENT_KIND } from "./migrations/archivosDocumentKind.js";
+import { PIPELINE_STAGE_ORDER_SQL } from "./migrations/pipelineStageOrder.js";
+import { PIPELINE_FINAL_STAGE_ORDER_SQL } from "./migrations/pipelineFinalStageOrder.js";
+import { PIPELINE_STAGE_COLORS_SQL } from "./migrations/pipelineStageColors.js";
 
 const pool = new pg.Pool({
   connectionString:
@@ -3036,6 +3040,26 @@ const MIGRATIONS: Migration[] = [
     version: "007",
     name: "pipeline_customer_stages",
     sql: PIPELINE_CUSTOMER_STAGES_SQL,
+  },
+  {
+    version: "009",
+    name: "archivos_document_kind",
+    sql: ARCHIVOS_DOCUMENT_KIND,
+  },
+  {
+    version: "010",
+    name: "pipeline_stage_order",
+    sql: PIPELINE_STAGE_ORDER_SQL,
+  },
+  {
+    version: "011",
+    name: "pipeline_final_stage_order",
+    sql: PIPELINE_FINAL_STAGE_ORDER_SQL,
+  },
+  {
+    version: "012",
+    name: "pipeline_stage_colors",
+    sql: PIPELINE_STAGE_COLORS_SQL,
   },
 ];
 const MIGRATION_LOCK_KEY = 1937077377;

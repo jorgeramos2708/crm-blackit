@@ -63,10 +63,10 @@ const stageNames = [
   "Levantamiento/Preventa",
   "Cotización",
   "Evaluación",
-  "Cierre",
-  "Caído",
-  "Cliente",
   "Seguimiento",
+  "Cierre",
+  "Cliente",
+  "Caído",
 ];
 const stageKeys = [
   "nuevo",
@@ -76,21 +76,21 @@ const stageKeys = [
   "levantamiento_preventa",
   "cotizacion",
   "evaluacion",
-  "cierre",
-  "caido",
-  "cliente",
   "seguimiento",
+  "cierre",
+  "cliente",
+  "caido",
 ];
 const stages = stageNames.map((nombre, index) => ({
   id: `s${index + 1}`,
   pipelineId: "pipeline-1",
   nombre,
   key: stageKeys[index],
-  outcome: [7, 9].includes(index) ? "won" : index === 8 ? "lost" : "open",
+  outcome: [8, 9].includes(index) ? "won" : index === 10 ? "lost" : "open",
   orden: index + 1,
   activo: true,
   color: "#3b82f6",
-  probabilidad: [7, 9, 10].includes(index) ? 100 : index === 8 ? 0 : 50,
+  probabilidad: [8, 9].includes(index) ? 100 : index === 10 ? 0 : 50,
 }));
 const opportunities = [
   {
@@ -258,8 +258,10 @@ describe("T011 Pipeline unificado", () => {
     expect(
       card.get('[data-testid="opportunity-health"]').attributes("title"),
     ).toContain("Movimiento hoy");
+    // Lógica correcta: toda oportunidad open se ve en el tablero,
+    // sea o no la principal de su empresa.
     expect(wrapper.find('[data-opportunity-id="opp-secondary"]').exists()).toBe(
-      false,
+      true,
     );
 
     await wrapper.get('[data-testid="view-table"]').trigger("click");
@@ -271,6 +273,15 @@ describe("T011 Pipeline unificado", () => {
     expect(row.text()).toContain("Venta Uno");
     expect(row.text()).toContain("COT-2026-0001");
     expect(row.text()).toMatch(/1[,.]?200/);
+  });
+
+  it("muestra en el tablero oportunidades open aunque no sean la principal", async () => {
+    const wrapper = await mountPipeline();
+    const seguimientoColumn = wrapper.get('[data-stage="s8"]');
+    expect(seguimientoColumn.text()).toContain("Seguimiento");
+    const noPrincipal = wrapper.get('[data-opportunity-id="opp-secondary"]');
+    expect(noPrincipal.exists()).toBe(true);
+    expect(noPrincipal.text()).toContain("Secundaria Acme");
   });
 
   it("abre el mismo detalle/formulario desde la tarjeta y conserva sus relaciones al editar", async () => {
@@ -435,14 +446,14 @@ describe("T011 Pipeline unificado", () => {
     const keyboard = wrapper.get(
       '[data-opportunity-id="opp-principal"] select[aria-label="Mover Renovación Acme a etapa"]',
     );
-    await keyboard.setValue("s8");
+    await keyboard.setValue("s9");
     await flushPromises();
     expect(mockedPut).toHaveBeenCalledWith("/api/oportunidades/opp-principal", {
-      stageId: "s8",
+      stageId: "s9",
     });
     expect(
       wrapper
-        .get('[data-stage="s8"]')
+        .get('[data-stage="s9"]')
         .find('[data-opportunity-id="opp-principal"]')
         .exists(),
     ).toBe(true);
@@ -463,11 +474,11 @@ describe("T011 Pipeline unificado", () => {
     );
     await dragged.trigger("dragstart", { dataTransfer });
     await wrapper
-      .get('[data-stage="s9"] .space-y-1\\.5')
+      .get('[data-stage="s11"] .space-y-1\\.5')
       .trigger("drop", { dataTransfer });
     await flushPromises();
     expect(mockedPut).toHaveBeenCalledWith("/api/oportunidades/opp-globex", {
-      stageId: "s9",
+      stageId: "s11",
     });
 
     await wrapper.get('[data-testid="view-table"]').trigger("click");
@@ -676,6 +687,56 @@ describe("T011 Pipeline unificado", () => {
         pipelineId: "pipeline-1",
         stageId: "s1",
       }),
+    );
+  });
+
+  it("reintenta como secundaria cuando la empresa ya tiene principal", async () => {
+    route.query = { vista: "tabla", empresaId: "company-1", crear: "1" };
+    let firstAttempt = true;
+    const originalPost = mockedPost.getMockImplementation();
+    mockedPost.mockImplementation((url: string, payload?: any) => {
+      if (url === "/api/oportunidades") {
+        if (firstAttempt) {
+          firstAttempt = false;
+          return Promise.reject({
+            response: {
+              data: {
+                code: "PRINCIPAL_CONFLICT",
+                error: "Ya existe una oportunidad principal abierta",
+              },
+            },
+          });
+        }
+        return Promise.resolve({
+          data: { id: "opp-new-secondary", ...payload },
+        });
+      }
+      return originalPost?.(url, payload);
+    });
+    const wrapper = await mountPipeline();
+    const form = document.body.querySelector(
+      '[data-testid="opportunity-form"]',
+    ) as HTMLFormElement;
+    const control = (name: string) =>
+      form.querySelector(`[name="${name}"]`) as HTMLInputElement;
+    control("nombre").value = "Oportunidad secundaria";
+    control("nombre").dispatchEvent(new Event("input", { bubbles: true }));
+    form.dispatchEvent(
+      new Event("submit", { bubbles: true, cancelable: true }),
+    );
+    await flushPromises();
+
+    const calls = mockedPost.mock.calls.filter(
+      (args: any[]) => args[0] === "/api/oportunidades",
+    );
+    expect(calls).toHaveLength(2);
+    expect(calls[0][1]).toMatchObject({ esPrincipal: true });
+    expect(calls[1][1]).toMatchObject({ esPrincipal: false });
+    expect(calls[1][1]).toMatchObject({ nombre: "Oportunidad secundaria" });
+    const toasts = estadoToasts.items.value.map((item: any) => item.texto);
+    expect(toasts.join(" ")).toContain("se guardó como secundaria");
+    expect(wrapper.find('[data-testid="opportunity-form"]').exists()).toBe(
+      false,
     );
   });
 });

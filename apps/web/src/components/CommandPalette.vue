@@ -498,7 +498,7 @@ const resolveIcon = (name: string) => iconMap[name as keyof typeof iconMap] || H
 }
 
 .command-palette-input:focus {
-  border-color: var(--color-primary, #2563eb);
+  border-color: var(--color-primary, #4d7c0f);
   box-shadow: 0 0 0 3px var(--color-focus, rgba(37, 99, 235, 0.2));
 }
 
@@ -572,7 +572,7 @@ const resolveIcon = (name: string) => iconMap[name as keyof typeof iconMap] || H
   justify-content: center;
   width: 32px;
   height: 32px;
-  color: var(--color-primary, #2563eb);
+  color: var(--color-primary, #4d7c0f);
   flex-shrink: 0;
 }
 

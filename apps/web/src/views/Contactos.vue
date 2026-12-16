@@ -18,7 +18,7 @@
             type="search"
             placeholder="Buscar contactos..."
             aria-label="Buscar contactos"
-            class="w-56 rounded-xl border border-zinc-300 dark:border-zinc-600 bg-white dark:bg-zinc-800 px-3 py-2 pl-9 text-sm outline-none placeholder:text-zinc-400 focus:border-zinc-900"
+            class="w-56 rounded-xl border border-zinc-300 dark:border-zinc-600 bg-white dark:bg-[#111111] px-3 py-2 pl-9 text-sm outline-none placeholder:text-zinc-400 focus:border-zinc-900"
             @input="onBuscar"
           />
           <svg
@@ -105,7 +105,7 @@
         <tr
           v-for="contacto in contactos"
           :key="contacto.id"
-          class="hover:bg-zinc-50 dark:hover:bg-zinc-700/50"
+          class="hover:bg-zinc-50 dark:hover:bg-[#1a1a1a]/50"
         >
           <Td primary :title="contacto.nombre">
             {{ contacto.nombre }}
@@ -274,13 +274,6 @@
             <option value="administracion">Administración</option>
           </Select>
         </Field>
-        <CommercialOwnerField
-          v-model="formData.propietarioId"
-          :users="usuarios"
-          :actor="actor"
-          :can-assign="canAssign"
-          :current-name="ownerLabel(editingContacto)"
-        />
         <CustomFields entidad="contacto" v-model="formData.custom" />
         <div class="flex gap-2 pt-4">
           <Btn
@@ -345,7 +338,6 @@ import Th from "../components/Th.vue";
 import Td from "../components/Td.vue";
 import TableState from "../components/TableState.vue";
 import Pagination from "../components/Pagination.vue";
-import CommercialOwnerField from "../components/CommercialOwnerField.vue";
 import { useAuthStore } from "../stores/auth";
 import {
   canAssignCommercialOwner,
@@ -381,7 +373,6 @@ function makeForm(contacto = null) {
       : String(route.query.empresaId || ""),
     email: contacto?.email ?? "",
     telefono: contacto?.telefono ?? "",
-    propietarioId: contacto?.propietarioId || actor.value.id || "",
     rol: contacto?.rol ?? "",
     ubicacion: contacto?.ubicacion ?? "",
     tipo: contacto?.tipo ?? "",
@@ -504,7 +495,6 @@ const guardarContacto = async () => {
     ["empresaId", "La empresa"],
     ["email", "El email"],
     ["telefono", "El teléfono"],
-    ["propietarioId", "El propietario"],
   ];
   for (const [field, label] of requiredFields) {
     if (!String(formData.value[field] ?? "").trim()) {
@@ -524,19 +514,11 @@ const guardarContacto = async () => {
     empresaId: formData.value.empresaId,
     email: formData.value.email,
     telefono: formData.value.telefono,
-    propietarioId: formData.value.propietarioId,
     rol: formData.value.rol || null,
     ubicacion: formData.value.ubicacion || null,
     tipo: formData.value.tipo || null,
     custom: formData.value.custom,
   };
-  if (editing && payload.propietarioId === editing.propietarioId) {
-    delete payload.propietarioId;
-  }
-  if (!canAssign.value) {
-    if (editing) delete payload.propietarioId;
-    else payload.propietarioId = actor.value.id;
-  }
 
   saving.value = true;
   try {

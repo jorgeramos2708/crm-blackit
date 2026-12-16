@@ -21,7 +21,7 @@
 
       <div class="overflow-x-auto">
         <table class="w-full">
-          <thead class="bg-zinc-50 dark:bg-zinc-700/50">
+          <thead class="bg-zinc-50 dark:bg-[#1a1a1a]/50">
             <tr>
               <th
                 class="px-6 py-3 text-left text-xs font-medium text-zinc-500 dark:text-zinc-400 uppercase tracking-wider"
@@ -54,7 +54,7 @@
             <tr
               v-for="act in actividades"
               :key="act.id"
-              class="hover:bg-zinc-50 dark:hover:bg-zinc-700/50"
+              class="hover:bg-zinc-50 dark:hover:bg-[#1a1a1a]/50"
             >
               <td
                 class="px-6 py-4 whitespace-nowrap text-sm text-zinc-500 dark:text-zinc-400"
@@ -185,7 +185,7 @@ const formatDate = (dateStr) => {
 const getTipoClass = (tipo) => {
   const classes = {
     email_sent:
-      "bg-blue-100 text-blue-700 dark:bg-blue-900/30 dark:text-blue-400",
+      "bg-[#ecfccb] dark:bg-[#111111] text-[#3f6212] dark:text-[#c4ff02] dark:bg-[#1a1a1a] dark:text-[#4d7c0f] dark:text-[#c4ff02]",
     task_created:
       "bg-purple-100 text-purple-700 dark:bg-purple-900/30 dark:text-purple-400",
     notification:
@@ -194,7 +194,7 @@ const getTipoClass = (tipo) => {
       "bg-green-100 text-green-700 dark:bg-green-900/30 dark:text-green-400",
     nota: "bg-teal-100 text-teal-700 dark:bg-teal-900/30 dark:text-teal-400",
   };
-  return `px-2 py-1 rounded-full text-xs font-medium ${classes[tipo] || "bg-zinc-100 text-zinc-600 dark:bg-zinc-700 dark:text-zinc-400"}`;
+  return `px-2 py-1 rounded-full text-xs font-medium ${classes[tipo] || "bg-zinc-100 text-zinc-600 dark:bg-[#1a1a1a] dark:text-zinc-400"}`;
 };
 
 onMounted(() => {

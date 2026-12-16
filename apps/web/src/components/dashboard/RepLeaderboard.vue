@@ -90,7 +90,7 @@
               <XAxis type="number" :tick="{ display: false }" />
               <YAxis type="category" dataKey="userName" :width="120" :tick="{ fontSize: 10 }" />
               <Tooltip :formatter="(value) => [formatCurrency(value), 'Ingresos']" />
-              <Bar dataKey="revenueWon" fill="var(--crm-brand, #2563eb)" :radius="[0, 4, 4, 0]" />
+              <Bar dataKey="revenueWon" fill="var(--crm-brand, #4d7c0f)" :radius="[0, 4, 4, 0]" />
             </BarChart>
           </ResponsiveContainer>
         </div>
@@ -285,7 +285,7 @@ watch(period, fetchData);
 }
 
 .leaderboard-row--top {
-  background: color-mix(in srgb, var(--crm-brand, #2563eb) 5%, transparent);
+  background: color-mix(in srgb, var(--crm-brand, #4d7c0f) 5%, transparent);
 }
 
 .leaderboard-row--top:first-child {
@@ -337,7 +337,7 @@ watch(period, fetchData);
   width: 28px;
   height: 28px;
   border-radius: 50%;
-  background: var(--crm-brand, #2563eb);
+  background: var(--crm-brand, #4d7c0f);
   color: white;
   display: flex;
   align-items: center;
@@ -373,7 +373,7 @@ watch(period, fetchData);
 
 .leaderboard-revenue {
   font-weight: 600;
-  color: var(--crm-brand, #2563eb);
+  color: var(--crm-brand, #4d7c0f);
 }
 
 .win-rate {

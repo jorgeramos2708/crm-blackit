@@ -24,7 +24,7 @@ const typeStyles = computed(() => ({
   success: "bg-green-50 dark:bg-green-900/20 border-green-200 dark:border-green-800",
   error: "bg-red-50 dark:bg-red-900/20 border-red-200 dark:border-red-800",
   warning: "bg-yellow-50 dark:bg-yellow-900/20 border-yellow-200 dark:border-yellow-800",
-  info: "bg-blue-50 dark:bg-blue-900/20 border-blue-200 dark:border-blue-800",
+  info: "bg-[#ecfccb] dark:bg-[#111111] dark:bg-[#1a1a1a] border-[#d9f99d] dark:border-[#333333] dark:border-[#3f6212] dark:border-[#c4ff02]",
 }));
 
 const typeIcons = computed(() => ({
@@ -38,7 +38,7 @@ const typeIconColors = computed(() => ({
   success: "text-green-500",
   error: "text-red-500",
   warning: "text-yellow-500",
-  info: "text-blue-500",
+  info: "text-[#4d7c0f] dark:text-[#c4ff02]",
 }));
 
 function handleUndo() {
@@ -103,6 +103,6 @@ const typeIconColors = computed(() => ({
   success: "text-green-500",
   error: "text-red-500",
   warning: "text-yellow-500",
-  info: "text-blue-500",
+  info: "text-[#4d7c0f] dark:text-[#c4ff02]",
 }));
 </script>

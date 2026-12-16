@@ -37,7 +37,7 @@
 
     <div
       v-if="permUser"
-      class="rounded-xl bg-zinc-50 p-3 dark:bg-zinc-900/50"
+      class="rounded-xl bg-zinc-50 p-3 dark:bg-[#0a0a0a]/50"
       data-testid="permissions-editor"
     >
       <p class="mb-2 text-sm font-medium">Permisos de {{ permUser.name }}</p>
@@ -58,7 +58,7 @@
           <span class="group relative inline-flex">
             <button
               type="button"
-              class="inline-flex h-5 w-5 items-center justify-center rounded-full text-zinc-400 hover:text-zinc-700 focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 dark:hover:text-zinc-200"
+              class="inline-flex h-5 w-5 items-center justify-center rounded-full text-zinc-400 hover:text-zinc-700 focus:outline-none focus-visible:ring-2 focus-visible:ring-[#4d7c0f] dark:ring-[#c4ff02] dark:hover:text-zinc-200"
               :aria-label="`Información sobre ${column.label}`"
               :title="column.help"
               :data-testid="`permission-info-${column.key}`"

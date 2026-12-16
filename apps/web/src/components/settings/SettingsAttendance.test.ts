@@ -2,21 +2,16 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { flushPromises, mount } from "@vue/test-utils";
 import axios from "axios";
 import SettingsAttendance from "./SettingsAttendance.vue";
-import { estadoConfirm } from "../../utils/confirm";
 
 vi.mock("axios", () => ({
   default: {
     get: vi.fn(),
     put: vi.fn(),
-    post: vi.fn(),
-    delete: vi.fn(),
   },
 }));
 
 const mockedGet = axios.get as unknown as ReturnType<typeof vi.fn>;
 const mockedPut = axios.put as unknown as ReturnType<typeof vi.fn>;
-const mockedPost = axios.post as unknown as ReturnType<typeof vi.fn>;
-const mockedDelete = axios.delete as unknown as ReturnType<typeof vi.fn>;
 const users = [
   { id: "u1", name: "Cuenta Uno", activo: true },
   { id: "u2", name: "Cuenta Dos", activo: true },
@@ -49,13 +44,9 @@ describe("Configuración de asistencia", () => {
           },
         });
       }
-      return Promise.resolve({
-        data: [{ id: "d1", nombre: "Recepción", activo: true }],
-      });
+      return Promise.resolve({ data: [] });
     });
     mockedPut.mockResolvedValue({ data: {} });
-    mockedPost.mockResolvedValue({ data: { id: "d2", nombre: "Oficina" } });
-    mockedDelete.mockResolvedValue({ data: { ok: true } });
   });
 
   it("guarda nombres y permite abrir el checador del tenant", async () => {
@@ -78,20 +69,11 @@ describe("Configuración de asistencia", () => {
     });
   });
 
-  it("vincula un kiosko nuevo y revoca uno existente con confirmación", async () => {
+  it("no muestra sección de kioskos autorizados", async () => {
     const wrapper = await mountSettings();
-    await wrapper.get('[data-testid="new-device-name"]').setValue("Oficina");
-    await wrapper.get("form").trigger("submit.prevent");
-    await flushPromises();
-    expect(mockedPost).toHaveBeenCalledWith("/api/asistencia/devices", {
-      nombre: "Oficina",
-    });
-
-    await wrapper.get('[data-testid="revoke-device-d1"]').trigger("click");
-    expect(mockedDelete).not.toHaveBeenCalled();
-    expect(estadoConfirm.visible.value).toBe(true);
-    estadoConfirm.responder(true);
-    await flushPromises();
-    expect(mockedDelete).toHaveBeenCalledWith("/api/asistencia/devices/d1");
+    expect(wrapper.findAll('[data-testid="new-device-name"]').length).toBe(0);
+    expect(wrapper.findAll('[data-testid="link-device"]').length).toBe(0);
+    expect(wrapper.findAll('[data-testid="revoke-device-d1"]').length).toBe(0);
+    expect(mockedGet).not.toHaveBeenCalledWith("/api/asistencia/devices");
   });
 });

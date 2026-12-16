@@ -11,7 +11,7 @@
           :style="typeof c === 'object' ? c : { width: c }"
         />
       </colgroup>
-      <thead class="bg-zinc-50 dark:bg-zinc-700/50">
+      <thead class="bg-zinc-50 dark:bg-[#1a1a1a]/50">
         <slot name="head" />
       </thead>
       <TransitionGroup

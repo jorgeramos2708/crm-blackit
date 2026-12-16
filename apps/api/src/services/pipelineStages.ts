@@ -382,7 +382,19 @@ async function transitionWithClient(
      SET stage_id = $2, pipeline_id = $11, estado_cierre = $3, probabilidad = $4,
          cerrado_en = $5, completado_en = $6,
          motivo_ganado = $7, motivo_perdido = $8,
-         es_principal = CASE WHEN $9 = 'open' THEN es_principal ELSE false END,
+         es_principal = CASE
+           WHEN $9 <> 'open' THEN false
+           WHEN es_principal THEN true
+           WHEN NOT EXISTS (
+             SELECT 1 FROM public.oportunidades o2
+             JOIN public.pipeline_stages s2 ON s2.id = o2.stage_id
+             WHERE o2.empresa_id IS NOT DISTINCT FROM public.oportunidades.empresa_id
+               AND o2.id <> $1
+               AND o2.es_principal = true
+               AND s2.outcome = 'open'
+           ) THEN true
+           ELSE false
+         END,
          updated_at = $10
      WHERE id = $1`,
     [

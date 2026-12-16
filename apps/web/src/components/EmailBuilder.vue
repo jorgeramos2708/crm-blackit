@@ -1,7 +1,7 @@
 <template>
   <div class="w-full h-full flex flex-col">
     <!-- Toolbar -->
-    <div class="bg-white dark:bg-zinc-800 border-b border-zinc-200 dark:border-zinc-700 p-3 flex flex-wrap gap-2">
+    <div class="bg-white dark:bg-[#111111] border-b border-zinc-200 dark:border-zinc-700 p-3 flex flex-wrap gap-2">
       <div class="flex items-center gap-2">
         <Btn @click="addBlock('text')" variant="outline" size="sm" icon="plus">
           Texto
@@ -23,7 +23,7 @@
       <div class="flex items-center gap-2">
         <Btn @click="undo" variant="ghost" size="sm" icon="rotate-ccw" :disabled="!canUndo" title="Deshacer" />
         <Btn @click="redo" variant="ghost" size="sm" icon="rotate-cw" :disabled="!canRedo" title="Rehacer" />
-        <div class="w-px h-6 bg-zinc-200 dark:bg-zinc-700" />
+        <div class="w-px h-6 bg-zinc-200 dark:bg-[#1a1a1a]" />
         <Btn @click="togglePreview" variant="outline" size="sm" :variant="previewMode ? 'primary' : 'outline'">
           <Icon :name="previewMode ? 'eye-off' : 'eye'" class="h-4 w-4 mr-1" />
           {{ previewMode ? 'Código' : 'Vista previa' }}
@@ -37,7 +37,7 @@
     <!-- Main content area -->
     <div class="flex-1 flex overflow-hidden">
       <!-- Sidebar - Blocks palette -->
-      <aside class="w-64 bg-zinc-50 dark:bg-zinc-900 border-r border-zinc-200 dark:border-zinc-700 overflow-y-auto p-3">
+      <aside class="w-64 bg-zinc-50 dark:bg-[#0a0a0a] border-r border-zinc-200 dark:border-zinc-700 overflow-y-auto p-3">
         <h3 class="text-sm font-semibold text-zinc-700 dark:text-zinc-300 mb-3">Bloques</h3>
         <div class="space-y-2">
           <DraggableBlock
@@ -53,12 +53,12 @@
 
       <!-- Canvas area -->
       <div class="flex-1 flex flex-col overflow-hidden">
-        <div class="bg-zinc-100 dark:bg-zinc-900 p-4 flex items-center justify-between border-b border-zinc-200 dark:border-zinc-700">
+        <div class="bg-zinc-100 dark:bg-[#0a0a0a] p-4 flex items-center justify-between border-b border-zinc-200 dark:border-zinc-700">
           <h2 class="text-lg font-semibold text-zinc-900 dark:text-zinc-100">
             {{ previewMode ? 'Vista previa' : 'Editor' }}
           </h2>
           <div class="flex items-center gap-2">
-            <select v-model="devicePreview" class="text-sm border border-zinc-300 dark:border-zinc-600 rounded px-2 py-1 bg-white dark:bg-zinc-800">
+            <select v-model="devicePreview" class="text-sm border border-zinc-300 dark:border-zinc-600 rounded px-2 py-1 bg-white dark:bg-[#111111]">
               <option value="desktop">Desktop</option>
               <option value="tablet">Tablet</option>
               <option value="mobile">Móvil</option>
@@ -89,8 +89,8 @@
               >
                 <!-- Drop zone above -->
                 <div
-                  class="drop-zone h-2 mx-4 border-2 border-dashed border-transparent hover:border-blue-500 transition-colors"
-                  :class="{ 'border-blue-500 bg-blue-50': dragOverIndex === index && dragOverPosition === 'before' }"
+                  class="drop-zone h-2 mx-4 border-2 border-dashed border-transparent hover:border-[#4d7c0f] dark:border-[#c4ff02] transition-colors"
+                  :class="{ 'border-[#4d7c0f] dark:border-[#c4ff02] bg-[#ecfccb] dark:bg-[#111111]': dragOverIndex === index && dragOverPosition === 'before' }"
                   @dragover.prevent="handleDragOver(index, 'before')"
                   @dragleave="handleDragLeave"
                   @drop="handleDrop(index, 'before')"
@@ -99,7 +99,7 @@
                 <!-- Block -->
                 <div
                   class="block-container p-4 border-b border-zinc-100 dark:border-zinc-800 last:border-0"
-                  :class="{ 'bg-blue-50 dark:bg-blue-900/20': selectedBlockId === block.id }"
+                  :class="{ 'bg-[#ecfccb] dark:bg-[#111111] dark:bg-[#1a1a1a]': selectedBlockId === block.id }"
                   draggable="true"
                   @dragstart="handleDragStart(block.id)"
                   @click="selectBlock(block.id)"
@@ -108,7 +108,7 @@
                 </div>
 
                 <!-- Drop zone after last -->
-                <div v-if="index === blocks.length - 1" class="drop-zone h-2 mx-4 border-2 border-dashed border-transparent hover:border-blue-500 transition-colors" @dragover.prevent="handleDragOver(index, 'after')" @dragleave="handleDragLeave" @drop="handleDrop(index, 'after')" />
+                <div v-if="index === blocks.length - 1" class="drop-zone h-2 mx-4 border-2 border-dashed border-transparent hover:border-[#4d7c0f] dark:border-[#c4ff02] transition-colors" @dragover.prevent="handleDragOver(index, 'after')" @dragleave="handleDragLeave" @drop="handleDrop(index, 'after')" />
               </div>
 
               <!-- Empty state -->
@@ -132,7 +132,7 @@
       </div>
 
       <!-- Properties panel -->
-      <aside v-if="selectedBlockId" class="w-80 bg-zinc-50 dark:bg-zinc-900 border-l border-zinc-200 dark:border-zinc-700 overflow-y-auto p-4">
+      <aside v-if="selectedBlockId" class="w-80 bg-zinc-50 dark:bg-[#0a0a0a] border-l border-zinc-200 dark:border-zinc-700 overflow-y-auto p-4">
         <div class="flex items-center justify-between mb-4">
           <h3 class="text-lg font-semibold text-zinc-900 dark:text-zinc-100">Propiedades</h3>
           <Btn @click="selectBlock(null)" variant="ghost" size="sm" icon="x">Cerrar</Btn>
@@ -226,7 +226,7 @@ function getDefaultContent(type: string): Record<string, any> {
   const defaults: Record<string, any> = {
     text: { html: '<p>Escribe tu texto aquí...</p>' },
     image: { src: '', alt: '', href: '' },
-    button: { text: 'Botón', href: '', backgroundColor: '#3b82f6', color: '#ffffff' },
+    button: { text: 'Botón', href: '', backgroundColor: '#4d7c0f', color: '#ffffff' },
     divider: { color: '#e5e7eb', width: '1px', style: 'solid' },
     spacer: { height: '20px' },
   };

@@ -72,10 +72,10 @@
                 v-for="stage in pipelineStages"
                 :key="stage.id"
                 class="pipeline-column"
-                :style="{ backgroundColor: `color-mix(in srgb, ${stage.color || '#3b82f6'} 8%, var(--card))` }"
+                :style="{ backgroundColor: `color-mix(in srgb, ${stage.color || '#4d7c0f'} 8%, var(--card))` }"
               >
                 <div class="pipeline-column-head">
-                  <span class="pipeline-dot" :style="{ backgroundColor: stage.color || '#3b82f6' }" />
+                  <span class="pipeline-dot" :style="{ backgroundColor: stage.color || '#4d7c0f' }" />
                   <span class="pipeline-column-name">{{ stage.nombre }}</span>
                   <span class="pipeline-column-count">{{ conteoPorEtapa[stage.id] || 0 }}</span>
                 </div>
@@ -503,7 +503,7 @@ const badgeVariant = (color) => {
     '#10b981': 'success',
     '#f59e0b': 'warning',
     '#ef4444': 'destructive',
-    '#3b82f6': 'info',
+    '#4d7c0f': 'info',
     '#8b5cf6': 'brand',
   };
   return map[color] || 'default';
@@ -513,7 +513,7 @@ const priorityColor = (p) => {
   const map = {
     urgente: '#ef4444',
     alta: '#f59e0b',
-    media: '#3b82f6',
+    media: '#4d7c0f',
     baja: '#10b981',
   };
   return map[p] || '#64748b';
@@ -574,11 +574,11 @@ const activityIcon = (tipo) => {
 
 const activityColor = (tipo) => {
   const map = {
-    email_sent: '#3b82f6',
+    email_sent: '#4d7c0f',
     email_opened: '#10b981',
     email_clicked: '#8b5cf6',
     stage_changed: '#f59e0b',
-    task_created: '#3b82f6',
+    task_created: '#4d7c0f',
     notification: '#ef4444',
     oportunidad_created: '#10b981',
     oportunidad_won: '#10b981',
@@ -896,7 +896,7 @@ html.dark .pipeline-column-count {
 }
 
 .pipeline-mini-card {
-  @apply block rounded-xl p-3 bg-white dark:bg-zinc-800 border transition-all duration-150 ease-out;
+  @apply block rounded-xl p-3 bg-white dark:bg-[#111111] border transition-all duration-150 ease-out;
   border-color: var(--card-border);
   text-decoration: none;
 }

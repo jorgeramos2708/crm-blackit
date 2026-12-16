@@ -1,7 +1,7 @@
 <template>
   <TooltipProvider :delay-duration="400" :skip-delay-duration="300">
     <div
-      class="min-h-screen bg-zinc-50 dark:bg-zinc-900 flex text-zinc-900 dark:text-zinc-100"
+      class="min-h-screen bg-zinc-50 dark:bg-[#0a0a0a] flex text-zinc-900 dark:text-zinc-100"
     >
       <!-- Sidebar escritorio -->
       <aside
@@ -167,7 +167,7 @@
         @click="mobileMenuOpen = !mobileMenuOpen"
         aria-label="Abrir menú"
         data-testid="mobile-menu-btn"
-        class="lg:hidden fixed left-4 top-4 z-50 rounded-xl border border-zinc-200 dark:border-zinc-700 bg-white dark:bg-zinc-800 p-2.5 shadow-sm"
+        class="lg:hidden fixed left-4 top-4 z-50 rounded-xl border border-zinc-200 dark:border-zinc-700 bg-white dark:bg-[#111111] p-2.5 shadow-sm"
       >
         <svg
           class="h-6 w-6"
@@ -212,7 +212,7 @@
           <router-link
             to="/"
             @click="mobileMenuOpen = false"
-            class="mb-1 flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm text-zinc-600 dark:text-zinc-400 hover:bg-zinc-100 dark:hover:bg-zinc-700"
+            class="mb-1 flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm text-zinc-600 dark:text-zinc-400 hover:bg-zinc-100 dark:hover:bg-[#1a1a1a]"
             ><Icon name="resumen" class="h-5 w-5" /> Resumen</router-link
           >
           <template v-for="group in visGroups" :key="group.label">
@@ -246,7 +246,7 @@
                 :to="item.to"
                 :title="item.desc || item.name"
                 @click="mobileMenuOpen = false"
-                class="ml-4 mb-0.5 flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm text-zinc-600 dark:text-zinc-400 hover:bg-zinc-100 dark:hover:bg-zinc-700"
+                class="ml-4 mb-0.5 flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm text-zinc-600 dark:text-zinc-400 hover:bg-zinc-100 dark:hover:bg-[#1a1a1a]"
                 ><Icon :name="item.icon" class="h-5 w-5" />
                 {{ item.name }}</router-link
               >
@@ -259,14 +259,14 @@
             v-if="fullAdmin"
             to="/settings"
             @click="mobileMenuOpen = false"
-            class="flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm text-zinc-600 dark:text-zinc-400 hover:bg-zinc-100 dark:hover:bg-zinc-700"
+            class="flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm text-zinc-600 dark:text-zinc-400 hover:bg-zinc-100 dark:hover:bg-[#1a1a1a]"
             ><Icon name="ajustes" class="h-5 w-5" />Configuración</router-link
           >
           <router-link
             v-if="canManageUsers"
             to="/settings/users"
             @click="mobileMenuOpen = false"
-            class="flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm text-zinc-600 dark:text-zinc-400 hover:bg-zinc-100 dark:hover:bg-zinc-700"
+            class="flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm text-zinc-600 dark:text-zinc-400 hover:bg-zinc-100 dark:hover:bg-[#1a1a1a]"
             ><Icon name="usuarios" class="h-5 w-5" />Usuarios</router-link
           >
         </nav>
@@ -334,7 +334,7 @@
               >
                 <button
                   @click="toggleTheme"
-                  class="rounded-xl p-2 text-zinc-500 hover:bg-zinc-100 dark:hover:bg-zinc-700 hover:text-zinc-800 dark:hover:text-zinc-100"
+                  class="rounded-xl p-2 text-zinc-500 hover:bg-zinc-100 dark:hover:bg-[#1a1a1a] hover:text-zinc-800 dark:hover:text-zinc-100"
                   :aria-label="
                     theme === 'dark'
                       ? 'Cambiar a modo claro'
@@ -374,11 +374,11 @@
               <DropdownMenu side="bottom" align="end">
                 <template #trigger>
                   <button
-                    class="flex items-center gap-2 rounded-xl p-1.5 hover:bg-zinc-100 dark:hover:bg-zinc-700"
+                    class="flex items-center gap-2 rounded-xl p-1.5 hover:bg-zinc-100 dark:hover:bg-[#1a1a1a]"
                     aria-label="Menú de usuario"
                   >
                     <span
-                      class="flex h-9 w-9 items-center justify-center rounded-full bg-zinc-200 dark:bg-zinc-700 text-sm font-semibold text-zinc-700 dark:text-zinc-200"
+                      class="flex h-9 w-9 items-center justify-center rounded-full bg-zinc-200 dark:bg-[#1a1a1a] text-sm font-semibold text-zinc-700 dark:text-zinc-200"
                       >{{ initial }}</span
                     >
                     <span class="hidden text-left sm:block">

@@ -1,13 +1,13 @@
 <template>
-  <div class="min-h-screen bg-zinc-50 dark:bg-zinc-900 flex items-center justify-center p-4">
+  <div class="min-h-screen bg-zinc-50 dark:bg-[#0a0a0a] flex items-center justify-center p-4">
     <div class="w-full max-w-2xl">
       <!-- Loading / Error -->
-      <div v-if="loading" class="bg-white dark:bg-zinc-800 rounded-xl shadow-lg p-12 text-center">
-        <div class="animate-spin rounded-full h-12 w-12 border-4 border-blue-500 border-t-transparent mx-auto mb-4"></div>
+      <div v-if="loading" class="bg-white dark:bg-[#111111] rounded-xl shadow-lg p-12 text-center">
+        <div class="animate-spin rounded-full h-12 w-12 border-4 border-[#4d7c0f] dark:border-[#c4ff02] border-t-transparent mx-auto mb-4"></div>
         <p class="text-zinc-600 dark:text-zinc-400">Cargando información de la reunión...</p>
       </div>
 
-      <div v-else-if="error" class="bg-white dark:bg-zinc-800 rounded-xl shadow-lg p-12 text-center">
+      <div v-else-if="error" class="bg-white dark:bg-[#111111] rounded-xl shadow-lg p-12 text-center">
         <Icon name="alert-circle" class="h-16 w-16 text-red-500 mx-auto mb-4" />
         <h2 class="text-xl font-bold text-zinc-900 dark:text-zinc-100 mb-2">No disponible</h2>
         <p class="text-zinc-600 dark:text-zinc-400 mb-6">{{ error }}</p>
@@ -16,13 +16,13 @@
 
       <!-- Meeting Info & Booking Form -->
       <template v-else>
-        <div class="bg-white dark:bg-zinc-800 rounded-xl shadow-lg overflow-hidden">
+        <div class="bg-white dark:bg-[#111111] rounded-xl shadow-lg overflow-hidden">
           <!-- Header -->
-          <div class="bg-gradient-to-r from-blue-600 to-purple-600 p-8 text-white">
+          <div class="bg-gradient-to-r from-[#4d7c0f] dark:from-[#c4ff02] to-purple-600 p-8 text-white">
             <div class="flex items-start justify-between">
               <div>
                 <h1 class="text-2xl font-bold mb-2">{{ meetingType.nombre }}</h1>
-                <p v-if="meetingType.descripcion" class="text-blue-100">{{ meetingType.descripcion }}</p>
+                <p v-if="meetingType.descripcion" class="text-[#4d7c0f] dark:text-[#c4ff02]">{{ meetingType.descripcion }}</p>
               </div>
               <div class="text-right">
                 <div class="text-sm opacity-90">{{ meetingType.duracionMin }} minutos</div>
@@ -64,7 +64,7 @@
             <div v-else class="space-y-4">
               <template v-for="daySlots in groupedSlots" :key="daySlots.date">
                 <div class="border border-zinc-200 dark:border-zinc-700 rounded-lg overflow-hidden">
-                  <div class="bg-zinc-50 dark:bg-zinc-800/50 px-4 py-2 border-b border-zinc-200 dark:border-zinc-700">
+                  <div class="bg-zinc-50 dark:bg-[#111111]/50 px-4 py-2 border-b border-zinc-200 dark:border-zinc-700">
                     <h3 class="font-medium text-zinc-900 dark:text-zinc-100">{{ formatDay(daySlots.date) }}</h3>
                   </div>
                   <div class="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-2 p-3">
@@ -74,10 +74,10 @@
                       @click="selectSlot(slot)"
                       :class="[
                         'px-3 py-2 rounded-lg text-sm font-medium transition-all',
-                        'focus:outline-none focus:ring-2 focus:ring-blue-500',
+                        'focus:outline-none focus:ring-2 focus:ring-[#4d7c0f] dark:focus:ring-[#c4ff02]',
                         selectedSlot?.id === slot.id
-                          ? 'bg-blue-600 text-white shadow-lg'
-                          : 'bg-white dark:bg-zinc-800 text-zinc-700 dark:text-zinc-300 hover:bg-blue-50 dark:hover:bg-blue-900/20 border border-zinc-200 dark:border-zinc-700'
+                          ? 'bg-[#4d7c0f] dark:bg-[#c4ff02] dark:text-black text-white shadow-lg'
+                          : 'bg-white dark:bg-[#111111] text-zinc-700 dark:text-zinc-300 hover:bg-[#ecfccb] dark:bg-[#111111] dark:hover:bg-[#1a1a1a] border border-zinc-200 dark:border-zinc-700'
                       ]"
                       class="w-full text-left"
                     >
@@ -91,7 +91,7 @@
           </div>
 
           <!-- Booking Form -->
-          <div v-if="selectedSlot" class="border-t border-zinc-200 dark:border-zinc-700 p-6 bg-zinc-50 dark:bg-zinc-800/50">
+          <div v-if="selectedSlot" class="border-t border-zinc-200 dark:border-zinc-700 p-6 bg-zinc-50 dark:bg-[#111111]/50">
             <h3 class="text-lg font-semibold text-zinc-900 dark:text-zinc-100 mb-4">
               Confirmar reserva para {{ formatTime(selectedSlot.inicio) }} - {{ formatTime(selectedSlot.fin) }}
             </h3>
@@ -184,7 +184,7 @@
             <p class="text-zinc-600 dark:text-zinc-400">
               Tu reunión <strong>{{ meetingType.nombre }}</strong> ha sido agendada.
             </p>
-            <div class="bg-zinc-100 dark:bg-zinc-800 rounded-lg p-4 text-left">
+            <div class="bg-zinc-100 dark:bg-[#111111] rounded-lg p-4 text-left">
               <p class="font-medium">{{ formatDateTime(bookingConfirmation.inicio) }}</p>
               <p class="text-sm text-zinc-500">Duración: {{ meetingType.duracionMin }} minutos</p>
               <p v-if="bookingConfirmation.invitadoTelefono" class="text-sm text-zinc-500">Tel: {{ bookingConfirmation.invitadoTelefono }}</p>
@@ -397,7 +397,7 @@ watch(slug, () => {
 
 <style scoped>
 button:focus-visible {
-  outline: 2px solid #3b82f6;
+  outline: 2px solid #4d7c0f;
   outline-offset: 2px;
 }
 </style>

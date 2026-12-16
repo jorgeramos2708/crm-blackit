@@ -1,5 +1,5 @@
 <template>
-  <div class="min-h-screen bg-zinc-50 dark:bg-zinc-900 p-6">
+  <div class="min-h-screen bg-zinc-50 dark:bg-[#0a0a0a] p-6">
     <header class="mb-6 flex items-end justify-between flex-wrap gap-3">
       <div>
         <h1
@@ -132,7 +132,7 @@
           :aria-label="'Columna ' + stage.nombre"
           :class="
             dropTarget === stage.id && draggedOportunidad
-              ? 'ring-2 ring-inset ring-[#1d4ed8]/50 bg-[#1d4ed8]/5'
+              ? 'ring-2 ring-inset ring-[#3f6212]/50 bg-[#3f6212]/5'
               : ''
           "
           @dragover.prevent="onDragOver(stage.id)"
@@ -144,7 +144,7 @@
             :key="opp.id"
             data-testid="opportunity-card"
             :data-opportunity-id="opp.id"
-            class="p-2 rounded-lg bg-white dark:bg-zinc-800 border border-zinc-200 dark:border-zinc-700 text-zinc-900 dark:text-zinc-100 group relative transition-opacity"
+            class="p-2 rounded-lg bg-white dark:bg-[#111111] border border-zinc-200 dark:border-zinc-700 text-zinc-900 dark:text-zinc-100 group relative transition-opacity"
             :class="[
               draggedOportunidad?.id === opp.id
                 ? 'opacity-40 scale-[0.98]'
@@ -174,7 +174,7 @@
                   :title="textoSalud(opp)"
                 />
                 <span
-                  class="text-[10px] px-1.5 py-0.5 rounded border border-zinc-200 bg-zinc-200/70 text-zinc-900 dark:border-zinc-600 dark:bg-zinc-700/60 dark:text-zinc-100"
+                  class="text-[10px] px-1.5 py-0.5 rounded border border-zinc-200 bg-zinc-200/70 text-zinc-900 dark:border-zinc-600 dark:bg-[#1a1a1a]/60 dark:text-zinc-100"
                 >
                   {{ opp.probabilidad ?? 50 }}%
                 </span>
@@ -244,7 +244,7 @@
                 :class="
                   esEtapaCerrada(getStage(opp.stageId))
                     ? 'text-green-600'
-                    : 'text-blue-600'
+                    : 'text-[#4d7c0f] dark:text-[#c4ff02]'
                 "
                 @click="abrirCierre(opp)"
               >
@@ -259,7 +259,7 @@
               </Btn>
               <select
                 v-if="canEdit"
-                class="ml-auto max-w-[110px] truncate rounded-lg border border-zinc-200 bg-white/70 px-1 py-0.5 text-[10px] text-zinc-600 dark:border-zinc-600 dark:bg-zinc-800/70 dark:text-zinc-300"
+                class="ml-auto max-w-[110px] truncate rounded-lg border border-zinc-200 bg-white/70 px-1 py-0.5 text-[10px] text-zinc-600 dark:border-zinc-600 dark:bg-[#111111]/70 dark:text-zinc-300"
                 :aria-label="'Mover ' + opp.nombre + ' a etapa'"
                 :value="opp.stageId"
                 @change="moverTeclado(opp, $event.target.value)"
@@ -309,7 +309,7 @@
           v-for="o in negocios"
           :key="o.id"
           :data-opportunity-id="o.id"
-          class="hover:bg-zinc-50 dark:hover:bg-zinc-700/50"
+          class="hover:bg-zinc-50 dark:hover:bg-[#1a1a1a]/50"
         >
           <Td primary>
             <div>{{ o.nombre }}</div>
@@ -472,7 +472,7 @@
             min="0"
             max="100"
             :disabled="true"
-            class="w-full px-4 py-2 rounded-lg border border-zinc-300 dark:border-zinc-600 bg-zinc-100 dark:bg-zinc-800"
+            class="w-full px-4 py-2 rounded-lg border border-zinc-300 dark:border-zinc-600 bg-zinc-100 dark:bg-[#111111]"
           />
         </Field>
         <Field label="Importe final (opcional)">
@@ -481,7 +481,7 @@
             type="number"
             min="0"
             step="1000"
-            class="w-full px-4 py-2 rounded-lg border border-zinc-300 dark:border-zinc-600 bg-white dark:bg-zinc-700"
+            class="w-full px-4 py-2 rounded-lg border border-zinc-300 dark:border-zinc-600 bg-white dark:bg-[#1a1a1a]"
           />
         </Field>
         <div class="flex gap-2 pt-2">
@@ -725,9 +725,9 @@ const oportunidadesPorStage = computed(() => {
   const grouped = {};
   stages.value.forEach((s) => (grouped[s.id] = []));
   oportunidades.value.forEach((o) => {
-    const stage = stages.value.find((item) => item.id === o.stageId);
-    const closed = stage?.outcome && stage.outcome !== "open";
-    if ((o.esPrincipal !== false || closed) && grouped[o.stageId]) {
+    // Toda oportunidad con etapa válida se muestra en su columna.
+    // "Principal" solo ordena la ficha 360°, nunca oculta tarjetas del tablero.
+    if (grouped[o.stageId]) {
       grouped[o.stageId].push(o);
     }
   });
@@ -751,25 +751,37 @@ const draggedOportunidad = ref(null);
 const dropTarget = ref(null);
 
 const stageColorMap = {
-  prospeccion: "#3b82f6",
-  calificacion: "#0ea5e9",
+  // Etapas canónicas del pipeline BlackIT — paleta CRM (fría → cálida,
+  // ganado verde, perdido rojo; sin azul).
+  nuevo: "#6b7280",
+  todo: "#64748b",
+  contactado: "#f59e0b",
+  presentacion: "#8b5cf6",
+  levantamiento_preventa: "#14b8a6",
+  cotizacion: "#f97316",
+  evaluacion: "#ca8a04",
+  seguimiento: "#ec4899",
+  cierre: "#22c55e",
+  cliente: "#c4ff02",
+  caido: "#dc2626",
+  // Compatibilidad con etapas genéricas/legadas
+  prospeccion: "#6b7280",
+  calificacion: "#f59e0b",
   reunion: "#8b5cf6",
   "reunion/demostracion": "#8b5cf6",
   demostracion: "#8b5cf6",
   demo: "#8b5cf6",
-  propuesta: "#f59e0b",
-  negociacion: "#f97316",
+  propuesta: "#f97316",
+  negociacion: "#ca8a04",
   ganado: "#22c55e",
   won: "#22c55e",
   closed: "#22c55e",
-  perdido: "#991b1b",
-  perdida: "#991b1b",
-  lost: "#991b1b",
-  postventa: "#14b8a6",
-  "post-venta": "#14b8a6",
-  // Nombres viejos (compatibilidad durante la migración)
-  nuevo: "#3b82f6",
-  calificado: "#0ea5e9",
+  perdido: "#dc2626",
+  perdida: "#dc2626",
+  lost: "#dc2626",
+  postventa: "#c4ff02",
+  "post-venta": "#c4ff02",
+  calificado: "#f59e0b",
 };
 
 const getStageColor = (stage) => {
@@ -777,7 +789,7 @@ const getStageColor = (stage) => {
     .toLowerCase()
     .normalize("NFD")
     .replace(/[\u0300-\u036f]/g, "");
-  return stage.color || stageColorMap[name] || "#3b82f6";
+  return stage.color || stageColorMap[name] || "#4d7c0f";
 };
 
 const nombreNorm = (s) =>

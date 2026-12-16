@@ -11,7 +11,7 @@ function syncBrowserTheme(newTheme: "light" | "dark") {
   const brand = getComputedStyle(root).getPropertyValue("--brand").trim();
   meta.setAttribute(
     "content",
-    newTheme === "dark" ? "#0a0f1a" : brand || "#1d4ed8",
+    newTheme === "dark" ? "#000000" : brand || "#4d7c0f",
   );
 }
 

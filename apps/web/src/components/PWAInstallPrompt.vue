@@ -1,9 +1,9 @@
 <template>
   <div v-if="showInstallPrompt" class="fixed bottom-4 right-4 z-50 animate-slide-up">
-    <div class="bg-white dark:bg-zinc-800 rounded-xl shadow-xl border border-zinc-200 dark:border-zinc-700 p-4 max-w-sm">
+    <div class="bg-white dark:bg-[#111111] rounded-xl shadow-xl border border-zinc-200 dark:border-zinc-700 p-4 max-w-sm">
       <div class="flex items-start gap-3">
-        <div class="flex-shrink-0 w-10 h-10 rounded-xl bg-blue-100 dark:bg-blue-900/30 flex items-center justify-center">
-          <Icon name="download" class="h-5 w-5 text-blue-600 dark:text-blue-400" />
+        <div class="flex-shrink-0 w-10 h-10 rounded-xl bg-[#ecfccb] dark:bg-[#111111] dark:bg-[#1a1a1a] flex items-center justify-center">
+          <Icon name="download" class="h-5 w-5 text-[#4d7c0f] dark:text-[#c4ff02] dark:text-[#4d7c0f] dark:text-[#c4ff02]" />
         </div>
         <div class="flex-1 min-w-0">
           <h4 class="font-semibold text-zinc-900 dark:text-zinc-100">Instalar CRM</h4>

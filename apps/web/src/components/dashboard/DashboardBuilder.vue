@@ -211,7 +211,7 @@ const availableWidgets = [
     description: "Etapas, tasas de conversión y días promedio",
     type: "funnel",
     icon: FunnelIcon,
-    color: "#3b82f6",
+    color: "#4d7c0f",
   },
   {
     id: "velocity",
@@ -430,7 +430,7 @@ onMounted(() => {
 }
 
 .widget-library__item:hover {
-  border-color: var(--crm-primary, #2563eb);
+  border-color: var(--crm-primary, #4d7c0f);
   box-shadow: var(--crm-shadow-md, 0 4px 6px -1px rgb(0 0 0 / 0.1));
 }
 
@@ -518,7 +518,7 @@ onMounted(() => {
 }
 
 .widget-wrapper--editing {
-  border: 2px dashed var(--crm-primary, #2563eb);
+  border: 2px dashed var(--crm-primary, #4d7c0f);
 }
 
 .widget-toolbar {
@@ -554,7 +554,7 @@ onMounted(() => {
 .widget-toolbar__btn:hover {
   color: var(--crm-fg, #1c1917);
   background: var(--crm-muted, #f4f2ed);
-  border-color: var(--crm-primary, #2563eb);
+  border-color: var(--crm-primary, #4d7c0f);
 }
 
 .widget-resize-handle {
@@ -572,8 +572,8 @@ onMounted(() => {
 }
 
 .widget-resize-handle:hover {
-  color: var(--crm-brand, #2563eb);
-  border-color: var(--crm-brand, #2563eb);
+  color: var(--crm-brand, #4d7c0f);
+  border-color: var(--crm-brand, #4d7c0f);
 }
 
 .dashboard-add-zone {
@@ -616,6 +616,6 @@ html.dark .widget-library__item {
   border-color: var(--crm-border, #334155);
 }
 html.dark .widget-library__item:hover {
-  border-color: var(--crm-primary, #3b82f6);
+  border-color: var(--crm-primary, #4d7c0f);
 }
 </style>

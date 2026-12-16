@@ -95,7 +95,7 @@
               type="monotone"
               dataKey="rate"
               name="Retención %"
-              :stroke="getColor('--crm-brand', '#2563eb')"
+              :stroke="getColor('--crm-brand', '#4d7c0f')"
               strokeWidth={2}
               dot={{ r: 4 }}
               :activeDot="{ r: 6 }"
@@ -110,7 +110,7 @@
             <XAxis type="number" tick={{ display: false }} />
             <YAxis type="category" dataKey="cohort" width={100} tick={{ fontSize: 10 }} />
             <Tooltip formatter="(value) => [value, 'Tamaño']" />
-            <Bar dataKey="size" fill="var(--crm-info, #3b82f6)" :radius="[0, 4, 4, 0]" />
+            <Bar dataKey="size" fill="var(--crm-info, #4d7c0f)" :radius="[0, 4, 4, 0]" />
           </BarChart>
         </ResponsiveContainer>
       </div>

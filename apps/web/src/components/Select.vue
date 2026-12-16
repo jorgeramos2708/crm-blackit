@@ -72,7 +72,7 @@ const hexStyle = computed(() => {
 .select-field {
   @apply rounded-lg border border-zinc-300 bg-white
          disabled:opacity-50
-         dark:border-zinc-600 dark:bg-zinc-700
+         dark:border-zinc-600 dark:bg-[#1a1a1a]
          appearance-none pr-10
          w-full
          transition-all duration-200 ease-out;
@@ -81,9 +81,9 @@ const hexStyle = computed(() => {
   @apply outline-none;
 }
 .select-field:not(:disabled):focus {
-  border-color: var(--marca, #2563eb);
+  border-color: var(--marca, #4d7c0f);
   box-shadow: 0 0 0 3px
-    color-mix(in srgb, var(--marca, #2563eb) 20%, transparent);
+    color-mix(in srgb, var(--marca, #4d7c0f) 20%, transparent);
 }
 .error-ring:not(:disabled) {
   @apply border-red-500 ring-2 ring-red-500/20;

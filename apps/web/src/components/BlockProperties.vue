@@ -154,7 +154,7 @@
             v-model="localContent.backgroundColor"
             type="text"
             class="w-full mt-1"
-            placeholder="#2563eb"
+            placeholder="#4d7c0f"
             @input="updateContent({ backgroundColor: localContent.backgroundColor })"
           />
         </Field>

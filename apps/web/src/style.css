@@ -8,44 +8,44 @@
    ============================================================ */
 
 :root {
-  /* ---- Brand ---- */
-  --brand: #1d4ed8;
-  --brand-hover: #1e40af;
-  --brand-light: #dbeafe;
+  /* ---- Brand (verde lima del logotipo; lima oscuro en día para contraste) ---- */
+  --brand: #4d7c0f;
+  --brand-hover: #3f6212;
+  --brand-light: #ecfccb;
   --brand-fg: #ffffff;
-  --brand-ring: rgba(29, 78, 216, 0.25);
+  --brand-ring: rgba(77, 124, 15, 0.25);
 
-  /* ---- Sidebar (navy, siempre oscuro estilo referencia) ---- */
-  --sidebar-bg: #0b1e3f;
-  --sidebar-bg-soft: #10254d;
-  --sidebar-fg: #dbe4f5;
-  --sidebar-muted: #8ba0c6;
+  /* ---- Sidebar (negro, módulos contrastados en día; negro profundo en noche) ---- */
+  --sidebar-bg: #000000;
+  --sidebar-bg-soft: #0a0a0a;
+  --sidebar-fg: #ffffff;
+  --sidebar-muted: #a1a1aa;
   --sidebar-border: rgba(255, 255, 255, 0.08);
 
-  /* ---- Surfaces (Light) ---- */
-  --bg: #f8fafc;
-  --bg-elevated: #ffffff;
-  --bg-subtle: #f1f5f9;
-  --bg-hover: #e2e8f0;
-  --bg-active: #cbd5e1;
+  /* ---- Surfaces (Light) — día: fondo blanco, módulos gris claro con letras blancas ---- */
+  --bg: #ffffff;
+  --bg-elevated: #f3f4f6;
+  --bg-subtle: #e5e7eb;
+  --bg-hover: #d1d5db;
+  --bg-active: #9ca3af;
 
-  --fg: #0f172a;
-  --fg-muted: #64748b;
-  --fg-subtle: #64748b;
+  --fg: #000000;
+  --fg-muted: #374151;
+  --fg-subtle: #6b7280;
 
-  --card: #ffffff;
-  --card-border: #e2e8f0;
-  --card-hover: #f8fafc;
+  --card: #e5e7eb;
+  --card-border: #d1d5db;
+  --card-hover: #d1d5db;
 
-  --panel: #f8fafc;
-  --panel-border: #e2e8f0;
+  --panel: #e5e7eb;
+  --panel-border: #d1d5db;
 
   --input-bg: #ffffff;
   --input-border: #cbd5e1;
-  --input-focus: #1d4ed8;
-  --input-focus-ring: rgba(29, 78, 216, 0.15);
+  --input-focus: #4d7c0f;
+  --input-focus-ring: rgba(77, 124, 15, 0.15);
 
-  --primary: #1d4ed8;
+  --primary: #4d7c0f;
   --primary-fg: #ffffff;
 
   --success: #059669;
@@ -60,11 +60,11 @@
   --destructive-bg: #fef2f2;
   --destructive-fg: #991b1b;
 
-  --info: #0284c7;
-  --info-bg: #e0f2fe;
-  --info-fg: #075985;
+  --info: #0f766e;
+  --info-bg: #ccfbf1;
+  --info-fg: #115e59;
 
-  --ring: #1d4ed8;
+  --ring: #4d7c0f;
   --ring-offset: #ffffff;
 
   /* ---- Shadows (Layered Elevation) ---- */
@@ -79,9 +79,9 @@
     0 24px 48px -12px rgb(15 23 42 / 0.15), 0 8px 16px -8px rgb(15 23 42 / 0.1);
   --shadow-2xl: 0 32px 64px -12px rgb(15 23 42 / 0.18);
 
-  --shadow-brand-sm: 0 2px 8px -2px rgba(30, 58, 95, 0.2);
-  --shadow-brand-md: 0 8px 24px -4px rgba(30, 58, 95, 0.25);
-  --shadow-brand-lg: 0 16px 48px -8px rgba(30, 58, 95, 0.3);
+  --shadow-brand-sm: 0 2px 8px -2px rgba(77, 124, 15, 0.25);
+  --shadow-brand-md: 0 8px 24px -4px rgba(77, 124, 15, 0.3);
+  --shadow-brand-lg: 0 16px 48px -8px rgba(77, 124, 15, 0.35);
 
   /* ---- Radius ---- */
   --radius-xs: 0.25rem;
@@ -155,30 +155,37 @@
 
 /* ---- Dark Theme ---- */
 html.dark {
-  --bg: #0a0f1a;
-  --bg-elevated: #111827;
-  --bg-subtle: #1e293b;
-  --bg-hover: #334155;
-  --bg-active: #475569;
+  /* Brand: verde fosforescente del logotipo con texto negro (contraste 15:1) */
+  --brand: #c4ff02;
+  --brand-hover: #d8ff4d;
+  --brand-light: #1a2e05;
+  --brand-fg: #000000;
+  --brand-ring: rgba(196, 255, 2, 0.3);
 
-  --fg: #f8fafc;
-  --fg-muted: #94a3b8;
-  --fg-subtle: #64748b;
+  --bg: #000000;
+  --bg-elevated: #0a0a0a;
+  --bg-subtle: #111111;
+  --bg-hover: #1a1a1a;
+  --bg-active: #262626;
 
-  --card: #111827;
-  --card-border: #334155;
-  --card-hover: #1e293b;
+  --fg: #ffffff;
+  --fg-muted: #a3a3a3;
+  --fg-subtle: #8a8a8a;
 
-  --panel: #0a0f1a;
-  --panel-border: #334155;
+  --card: #000000;
+  --card-border: #333333;
+  --card-hover: #1a1a1a;
 
-  --input-bg: #111827;
-  --input-border: #334155;
-  --input-focus: #3b82f6;
-  --input-focus-ring: rgba(59, 130, 246, 0.2);
+  --panel: #000000;
+  --panel-border: #262626;
 
-  --primary: #3b82f6;
-  --primary-fg: #0a0f1a;
+  --input-bg: #111111;
+  --input-border: #333333;
+  --input-focus: #ffffff;
+  --input-focus-ring: rgba(255, 255, 255, 0.2);
+
+  --primary: #ffffff;
+  --primary-fg: #000000;
 
   --success: #10b981;
   --success-bg: #064e3b;
@@ -192,25 +199,25 @@ html.dark {
   --destructive-bg: #7f1d1d;
   --destructive-fg: #fecaca;
 
-  --info: #0ea5e9;
-  --info-bg: #164e63;
-  --info-fg: #bae6fd;
+  --info: #2dd4bf;
+  --info-bg: #134e4a;
+  --info-fg: #99f6e4;
 
-  --ring: #3b82f6;
-  --ring-offset: #111827;
+  --ring: #ffffff;
+  --ring-offset: #0a0a0a;
 
-  --shadow-xs: 0 1px 2px 0 rgb(0 0 0 / 0.2);
-  --shadow-sm: 0 1px 3px 0 rgb(0 0 0 / 0.3), 0 1px 2px -1px rgb(0 0 0 / 0.2);
-  --shadow-md: 0 4px 8px -2px rgb(0 0 0 / 0.4), 0 2px 4px -2px rgb(0 0 0 / 0.2);
+  --shadow-xs: 0 1px 2px 0 rgb(0 0 0 / 0.5);
+  --shadow-sm: 0 1px 3px 0 rgb(0 0 0 / 0.6), 0 1px 2px -1px rgb(0 0 0 / 0.4);
+  --shadow-md: 0 4px 8px -2px rgb(0 0 0 / 0.7), 0 2px 4px -2px rgb(0 0 0 / 0.4);
   --shadow-lg:
-    0 12px 24px -4px rgb(0 0 0 / 0.5), 0 4px 8px -4px rgb(0 0 0 / 0.3);
+    0 12px 24px -4px rgb(0 0 0 / 0.8), 0 4px 8px -4px rgb(0 0 0 / 0.5);
   --shadow-xl:
-    0 24px 48px -12px rgb(0 0 0 / 0.6), 0 8px 16px -8px rgb(0 0 0 / 0.4);
-  --shadow-2xl: 0 32px 64px -12px rgb(0 0 0 / 0.7);
+    0 24px 48px -12px rgb(0 0 0 / 0.9), 0 8px 16px -8px rgb(0 0 0 / 0.6);
+  --shadow-2xl: 0 32px 64px -12px rgb(0 0 0 / 1);
 
-  --shadow-brand-sm: 0 2px 8px -2px rgba(59, 130, 246, 0.3);
-  --shadow-brand-md: 0 8px 24px -4px rgba(59, 130, 246, 0.35);
-  --shadow-brand-lg: 0 16px 48px -8px rgba(59, 130, 246, 0.4);
+  --shadow-brand-sm: 0 2px 8px -2px rgba(255, 255, 255, 0.3);
+  --shadow-brand-md: 0 8px 24px -4px rgba(255, 255, 255, 0.35);
+  --shadow-brand-lg: 0 16px 48px -8px rgba(255, 255, 255, 0.4);
 }
 
 /* ============================================================
@@ -613,10 +620,9 @@ html.dark[data-theme-custom] {
   --brand: var(--marca);
   --brand-hover: color-mix(in srgb, var(--marca) 85%, black);
   --brand-light: color-mix(in srgb, var(--marca) 15%, white);
-  /* El sidebar se tiñe con el color del menú manteniendo base navy
-     para legibilidad del texto blanco. */
-  --sidebar-bg: color-mix(in srgb, var(--marca) 45%, #0a1428);
-  --sidebar-bg-soft: color-mix(in srgb, var(--marca) 35%, #0a1428);
+  /* Sidebar negro incluso con marca personalizada */
+  --sidebar-bg: #000000;
+  --sidebar-bg-soft: #0a0a0a;
   --sidebar-border: color-mix(in srgb, var(--marca) 30%, transparent);
 }
 
@@ -625,8 +631,8 @@ html.dark[data-theme-custom] {
    neutros del tema. Cubre con y sin marca personalizada. */
 html.dark,
 html.dark[data-theme-custom] {
-  --sidebar-bg: #0a0f1a;
-  --sidebar-bg-soft: #111827;
+  --sidebar-bg: #000000;
+  --sidebar-bg-soft: #000000;
   --sidebar-fg: #f1f5f9;
   --sidebar-muted: #94a3b8;
   --sidebar-border: rgba(255, 255, 255, 0.08);
@@ -677,13 +683,13 @@ html.dark [data-testid="pipeline-column"] {
   color: #ffffff;
 }
 .varko-nav-link-active {
-  background: var(--brand);
+  background: #333333;
   color: #ffffff;
   font-weight: 500;
-  box-shadow: var(--shadow-brand-sm);
+  box-shadow: none;
 }
 .varko-nav-link-active:hover {
-  background: var(--brand-hover);
+  background: #444444;
   color: #ffffff;
 }
 

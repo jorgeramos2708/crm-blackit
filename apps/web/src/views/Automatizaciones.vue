@@ -18,7 +18,7 @@
                 :class="
                   auto.activo
                     ? 'bg-green-100 text-green-800 dark:bg-green-900/30 dark:text-green-400'
-                    : 'bg-zinc-100 text-zinc-600 dark:bg-zinc-700 dark:text-zinc-400'
+                    : 'bg-zinc-100 text-zinc-600 dark:bg-[#1a1a1a] dark:text-zinc-400'
                 "
                 class="px-2 py-1 rounded-full text-xs font-medium"
                 >{{ auto.activo ? "Activo" : "Inactivo" }}</span
@@ -29,13 +29,13 @@
             </p>
             <div class="flex flex-wrap gap-2 text-xs">
               <span
-                class="px-2 py-1 bg-blue-100 dark:bg-blue-900/30 text-blue-800 dark:text-blue-400 rounded"
+                class="px-2 py-1 bg-[#ecfccb] dark:bg-[#111111] dark:bg-[#1a1a1a] text-[#3f6212] dark:text-[#c4ff02] dark:text-[#4d7c0f] dark:text-[#c4ff02] rounded"
                 >Evento: {{ auto.evento }}</span
               >
               <span
                 v-for="cond in auto.condiciones"
                 :key="cond.campo"
-                class="px-2 py-1 bg-zinc-100 dark:bg-zinc-700 text-zinc-600 dark:text-zinc-400 rounded"
+                class="px-2 py-1 bg-zinc-100 dark:bg-[#1a1a1a] text-zinc-600 dark:text-zinc-400 rounded"
                 >{{ cond.campo }} {{ cond.operador }} {{ cond.valor }}</span
               >
               <span
@@ -124,7 +124,7 @@
             <input
               v-model="formData.activo"
               type="checkbox"
-              class="w-4 h-4 text-blue-600 border-zinc-300 rounded"
+              class="w-4 h-4 text-[#4d7c0f] dark:text-[#c4ff02] border-zinc-300 rounded"
             />
             <span class="text-sm text-zinc-600 dark:text-zinc-400"
               >Activado</span
@@ -187,7 +187,7 @@
           >
             <select
               v-model="accion.tipo"
-              class="flex-1 px-3 py-2 border border-zinc-300 dark:border-zinc-600 rounded-lg bg-white dark:bg-zinc-700"
+              class="flex-1 px-3 py-2 border border-zinc-300 dark:border-zinc-600 rounded-lg bg-white dark:bg-[#1a1a1a]"
             >
               <option value="send_email">Enviar email</option>
               <option value="create_task">Crear tarea</option>
@@ -199,7 +199,7 @@
             <input
               v-model="accion.template"
               placeholder="Plantilla (para email)"
-              class="flex-1 px-3 py-2 border border-zinc-300 dark:border-zinc-600 rounded-lg bg-white dark:bg-zinc-700"
+              class="flex-1 px-3 py-2 border border-zinc-300 dark:border-zinc-600 rounded-lg bg-white dark:bg-[#1a1a1a]"
             />
             <button
               type="button"
@@ -214,7 +214,7 @@
             @click="
               formData.acciones.push({ tipo: 'send_email', template: '' })
             "
-            class="text-sm text-blue-600 hover:underline"
+            class="text-sm text-[#4d7c0f] dark:text-[#c4ff02] hover:underline"
           >
             + Agregar acción
           </button>

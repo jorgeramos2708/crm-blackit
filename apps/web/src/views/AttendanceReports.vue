@@ -312,26 +312,26 @@ onMounted(async () => {
 .attendance-reports-header h1 { @apply text-2xl font-bold text-zinc-900 dark:text-zinc-100; }
 .attendance-reports-header p { @apply mt-1 text-sm text-zinc-500; }
 .attendance-export, .attendance-apply {
-  @apply rounded-lg bg-blue-600 px-4 py-2 text-sm font-medium text-white hover:bg-blue-700 disabled:opacity-50;
+  @apply rounded-lg bg-[#4d7c0f] dark:bg-[#c4ff02] dark:text-black px-4 py-2 text-sm font-medium text-white hover:bg-[#3f6212] dark:hover:bg-[#d8ff4d] disabled:opacity-50;
 }
 .attendance-filters {
-  @apply mb-5 grid grid-cols-1 items-end gap-3 rounded-xl border border-zinc-200 bg-white p-4 dark:border-zinc-700 dark:bg-zinc-900 sm:grid-cols-2 lg:grid-cols-6;
+  @apply mb-5 grid grid-cols-1 items-end gap-3 rounded-xl border border-zinc-200 bg-white p-4 dark:border-zinc-700 dark:bg-[#0a0a0a] sm:grid-cols-2 lg:grid-cols-6;
 }
 .attendance-filters label { @apply flex min-w-0 flex-col gap-1 text-xs font-medium text-zinc-600 dark:text-zinc-300; }
 .attendance-filters input, .attendance-filters select {
-  @apply min-h-10 min-w-0 rounded-lg border border-zinc-300 bg-white px-2.5 text-sm text-zinc-900 dark:border-zinc-600 dark:bg-zinc-800 dark:text-zinc-100;
+  @apply min-h-10 min-w-0 rounded-lg border border-zinc-300 bg-white px-2.5 text-sm text-zinc-900 dark:border-zinc-600 dark:bg-[#111111] dark:text-zinc-100;
 }
 .attendance-kpis { @apply mb-5 grid grid-cols-2 gap-3 lg:grid-cols-4; }
-.attendance-kpis article { @apply rounded-xl border border-zinc-200 bg-white p-4 dark:border-zinc-700 dark:bg-zinc-900; }
+.attendance-kpis article { @apply rounded-xl border border-zinc-200 bg-white p-4 dark:border-zinc-700 dark:bg-[#0a0a0a]; }
 .attendance-kpis span { @apply block text-xs text-zinc-500; }
 .attendance-kpis strong { @apply mt-1 block text-2xl font-bold text-zinc-900 dark:text-zinc-100; }
 .attendance-tabs { @apply mb-3 flex gap-1 border-b border-zinc-200 dark:border-zinc-700; }
 .attendance-tabs button { @apply border-b-2 border-transparent px-4 py-2 text-sm text-zinc-500; }
-.attendance-tabs button.active { @apply border-blue-600 font-medium text-blue-700 dark:text-blue-400; }
-.attendance-panel { @apply overflow-hidden rounded-xl border border-zinc-200 bg-white dark:border-zinc-700 dark:bg-zinc-900; }
+.attendance-tabs button.active { @apply border-[#4d7c0f] dark:border-[#c4ff02] font-medium text-[#3f6212] dark:text-[#c4ff02] dark:text-[#4d7c0f] dark:text-[#c4ff02]; }
+.attendance-panel { @apply overflow-hidden rounded-xl border border-zinc-200 bg-white dark:border-zinc-700 dark:bg-[#0a0a0a]; }
 .attendance-table-wrap { @apply overflow-x-auto; }
 table { @apply w-full min-w-[800px] border-collapse text-sm; }
-th { @apply bg-zinc-50 px-4 py-3 text-left text-xs font-semibold uppercase tracking-wide text-zinc-500 dark:bg-zinc-800/60; }
+th { @apply bg-zinc-50 px-4 py-3 text-left text-xs font-semibold uppercase tracking-wide text-zinc-500 dark:bg-[#111111]/60; }
 td { @apply border-t border-zinc-100 px-4 py-3 align-top text-zinc-700 dark:border-zinc-800 dark:text-zinc-300; }
 .attendance-status { @apply inline-flex rounded-full px-2 py-0.5 text-xs font-medium; }
 .attendance-status.completa { @apply bg-green-50 text-green-700 dark:bg-green-950/30 dark:text-green-300; }

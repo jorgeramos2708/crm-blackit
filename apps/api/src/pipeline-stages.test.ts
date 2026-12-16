@@ -544,6 +544,9 @@ describe("T010 pipeline stages CRUD y transiciones", () => {
       completadoEn: null,
       motivoGanado: null,
       motivoPerdido: null,
+      // Al reabrir sin otra principal abierta de la misma empresa,
+      // recupera la principalidad.
+      esPrincipal: true,
     });
 
     for (const [stageId, code] of [
@@ -672,7 +675,9 @@ describe("T010 pipeline stages CRUD y transiciones", () => {
       stageId: seguimiento,
       estadoCierre: "abierto",
       probabilidad: 100,
-      esPrincipal: false,
+      // Lógica correcta: al pasar a etapa open sin otra principal de la
+      // misma empresa, la oportunidad recupera la principalidad.
+      esPrincipal: true,
       cerradoEn: null,
       completadoEn: null,
       motivoGanado: null,

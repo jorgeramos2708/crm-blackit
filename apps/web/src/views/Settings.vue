@@ -168,7 +168,7 @@
                   <span
                     v-for="m in eq.miembros || []"
                     :key="m.userId"
-                    class="inline-flex items-center gap-1 text-xs px-2 py-1 rounded-full bg-zinc-100 dark:bg-zinc-700"
+                    class="inline-flex items-center gap-1 text-xs px-2 py-1 rounded-full bg-zinc-100 dark:bg-[#1a1a1a]"
                   >
                     {{ m.name }}
                     <button
@@ -312,7 +312,7 @@
                 <input
                   v-model="marcaForm.temaFondo"
                   type="color"
-                  class="h-9 w-12 cursor-pointer rounded-lg border border-zinc-300 dark:border-zinc-600 bg-white dark:bg-zinc-700 p-1"
+                  class="h-9 w-12 cursor-pointer rounded-lg border border-zinc-300 dark:border-zinc-600 bg-white dark:bg-[#1a1a1a] p-1"
                 />
                 <span class="text-xs text-zinc-500">Fondo</span>
               </div>
@@ -320,7 +320,7 @@
                 <input
                   v-model="marcaForm.temaPanel"
                   type="color"
-                  class="h-9 w-12 cursor-pointer rounded-lg border border-zinc-300 dark:border-zinc-600 bg-white dark:bg-zinc-700 p-1"
+                  class="h-9 w-12 cursor-pointer rounded-lg border border-zinc-300 dark:border-zinc-600 bg-white dark:bg-[#1a1a1a] p-1"
                 />
                 <span class="text-xs text-zinc-500">Paneles</span>
               </div>
@@ -334,7 +334,7 @@
               <input
                 v-model="marcaForm.color"
                 type="color"
-                class="h-10 w-14 cursor-pointer rounded-lg border border-zinc-300 dark:border-zinc-600 bg-white dark:bg-zinc-700 p-1"
+                class="h-10 w-14 cursor-pointer rounded-lg border border-zinc-300 dark:border-zinc-600 bg-white dark:bg-[#1a1a1a] p-1"
               />
               <div class="flex gap-1.5">
                 <button
@@ -374,7 +374,7 @@
                 class="h-12 w-12 rounded-xl object-cover border border-zinc-200 dark:border-zinc-700"
               />
               <label
-                class="px-4 py-2 rounded-lg border border-zinc-300 dark:border-zinc-600 text-sm cursor-pointer hover:bg-zinc-50 dark:hover:bg-zinc-700"
+                class="px-4 py-2 rounded-lg border border-zinc-300 dark:border-zinc-600 text-sm cursor-pointer hover:bg-zinc-50 dark:hover:bg-[#1a1a1a]"
               >
                 Elegir archivo
                 <input
@@ -416,7 +416,7 @@
                 <span class="block h-full w-full" :style="f.estilo"></span>
               </button>
               <label
-                class="px-4 py-2 rounded-lg border border-zinc-300 dark:border-zinc-600 text-sm cursor-pointer hover:bg-zinc-50 dark:hover:bg-zinc-700"
+                class="px-4 py-2 rounded-lg border border-zinc-300 dark:border-zinc-600 text-sm cursor-pointer hover:bg-zinc-50 dark:hover:bg-[#1a1a1a]"
               >
                 Subir imagen
                 <input
@@ -714,7 +714,7 @@
             </div>
           </form>
           <div
-            class="mt-4 rounded-lg bg-zinc-50 dark:bg-zinc-800 p-3 text-xs text-zinc-600 dark:text-zinc-400"
+            class="mt-4 rounded-lg bg-zinc-50 dark:bg-[#111111] p-3 text-xs text-zinc-600 dark:text-zinc-400"
           >
             <p class="font-medium mb-1">
               URIs a registrar en Google Cloud (las dos):
@@ -810,7 +810,7 @@
             </div>
           </form>
           <div
-            class="mt-4 rounded-lg bg-zinc-50 dark:bg-zinc-800 p-3 text-xs text-zinc-600 dark:text-zinc-400"
+            class="mt-4 rounded-lg bg-zinc-50 dark:bg-[#111111] p-3 text-xs text-zinc-600 dark:text-zinc-400"
           >
             <p class="font-medium mb-1">URIs a registrar en Entra (las dos):</p>
             <p class="font-mono break-all">{{ ssoCallbacks.msConnect }}</p>
@@ -858,7 +858,7 @@
             <a
               href="/api/docs"
               target="_blank"
-              class="text-blue-600 hover:underline font-mono text-xs"
+              class="text-[#4d7c0f] dark:text-[#c4ff02] hover:underline font-mono text-xs"
               >/api/docs</a
             >
           </p>
@@ -1061,7 +1061,7 @@ const temasPreset = [
     nombre: "Blackit",
     fondo: "#f3f6fb",
     panel: "#e9eef6",
-    primario: "#1d4ed8",
+    primario: "#3f6212",
   },
   {
     nombre: "Alabastro",

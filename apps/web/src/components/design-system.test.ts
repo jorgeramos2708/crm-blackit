@@ -46,7 +46,9 @@ describe("Btn", () => {
     const w = mount(Btn, { slots: { default: "Guardar" } });
     expect(w.text()).toBe("Guardar");
     expect(w.classes()).toContain("btn-primary");
-    expect(w.attributes("style")).toContain("linear-gradient");
+    // El color vive en el CSS del componente (.btn-primary), no como estilo inline:
+    // día = negro sobre blanco, noche = blanco sobre negro (html.dark .btn-primary).
+    expect(w.attributes("style")).toBeUndefined();
   });
 
   it("aplica la variante outline", () => {

@@ -150,7 +150,7 @@ async function checkAttendance(
   request: FastifyRequest,
   reply: FastifyReply,
   tenant: { id: string },
-  device: { id: string },
+  device: { id: string } | null,
 ) {
   const body = request.body as any;
   const action = body?.action as "entrada" | "salida";
@@ -258,7 +258,7 @@ async function checkAttendance(
           tenant.id,
           employee.userId,
           employee.displayName,
-          device.id,
+          device?.id ?? null,
           requestId,
         ],
       );
@@ -291,7 +291,7 @@ async function checkAttendance(
        SET exit_at = now(), exit_device_id = $2, exit_request_id = $3, updated_at = now()
        WHERE id = $1 AND exit_at IS NULL
        RETURNING *`,
-      [openDay.rows[0].id, device.id, requestId],
+      [openDay.rows[0].id, device?.id ?? null, requestId],
     );
     if (!updated.rowCount) {
       throw new AttendanceError(
@@ -528,11 +528,10 @@ export function registerAttendanceRoutes(app: FastifyInstance) {
     const tenant = await resolveTenant((request.params as any)?.empresa);
     if (!tenant)
       return reply.code(404).send({ error: "Empresa no encontrada" });
-    const device = await resolveDevice(request, tenant.id);
     reply.header("Cache-Control", "no-store");
     return {
-      authorized: !!device,
-      device: device ? { id: device.id, nombre: device.nombre } : null,
+      authorized: true,
+      device: null,
       tenant: { nombre: tenant.nombre, subdominio: tenant.subdominio },
     };
   };
@@ -544,23 +543,11 @@ export function registerAttendanceRoutes(app: FastifyInstance) {
     { config: { rateLimit: { max: 30, timeWindow: "1 minute" } } },
     async (request, reply) => {
       reply.header("Cache-Control", "no-store");
-      const tenant = await resolveTenant((request.params as any).empresa);
+      const tenant = await resolveTenant((request.params as any)?.empresa);
       if (!tenant)
         return reply.code(404).send({ error: "Empresa no encontrada" });
-      const device = await resolveDevice(request, tenant.id);
-      if (!device) {
-        return reply.code(401).send({
-          error:
-            "Este dispositivo no está autorizado para registrar asistencia",
-          code: "DEVICE_UNAUTHORIZED",
-        });
-      }
-      await db
-        .update(attendanceDevices)
-        .set({ lastUsedAt: new Date() })
-        .where(eq(attendanceDevices.id, device.id));
       try {
-        return await checkAttendance(request, reply, tenant, device);
+        return await checkAttendance(request, reply, tenant, null);
       } catch (error) {
         if (error instanceof AttendanceError) {
           return reply

@@ -6810,20 +6810,24 @@ export async function registerAuthRoutes(app: FastifyInstance) {
         });
       }
       const documentKind = fields.documentKind?.value;
-      if (documentKind && documentKind !== "cotizacion") {
+      if (
+        documentKind &&
+        documentKind !== "cotizacion" &&
+        documentKind !== "expediente"
+      ) {
         return res.code(400).send({
           error: "documentKind no soportado",
           code: "DOCUMENT_KIND_INVALID",
         });
       }
-      if (documentKind === "cotizacion") {
-        if (entityType !== "empresa") {
-          return res.code(400).send({
-            error:
-              "Los documentos de cotización deben pertenecer a una empresa",
-            code: "DOCUMENT_ENTITY_INVALID",
-          });
-        }
+      if (documentKind && entityType !== "empresa") {
+        return res.code(400).send({
+          error:
+            "Los documentos de cotización o expediente deben pertenecer a una empresa",
+          code: "DOCUMENT_ENTITY_INVALID",
+        });
+      }
+      if (documentKind) {
         const validation = validateCompanyDocument({
           filename: file.filename || "",
           mimetype: file.mimetype || "",
@@ -6881,6 +6885,7 @@ export async function registerAuthRoutes(app: FastifyInstance) {
           clave,
           entityType,
           entityId,
+          documentKind: documentKind || null,
           userId: req.user!.id,
         })
         .returning();

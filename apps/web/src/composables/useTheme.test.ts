@@ -17,14 +17,14 @@ describe("tema día/noche", () => {
     localStorage.clear();
     document.documentElement.className = "";
     document.documentElement.style.colorScheme = "";
-    document.documentElement.style.setProperty("--brand", "#1d4ed8");
+    document.documentElement.style.setProperty("--brand", "#4d7c0f");
     let meta = document.querySelector('meta[name="theme-color"]');
     if (!meta) {
       meta = document.createElement("meta");
       meta.setAttribute("name", "theme-color");
       document.head.appendChild(meta);
     }
-    meta.setAttribute("content", "#1d4ed8");
+    meta.setAttribute("content", "#4d7c0f");
     Object.defineProperty(window, "matchMedia", {
       configurable: true,
       writable: true,
@@ -48,7 +48,7 @@ describe("tema día/noche", () => {
       document
         .querySelector('meta[name="theme-color"]')
         ?.getAttribute("content"),
-    ).toBe("#0a0f1a");
+    ).toBe("#000000");
   });
 
   it("alterna a claro, conserva la preferencia y vuelve a oscuro", async () => {
@@ -66,7 +66,7 @@ describe("tema día/noche", () => {
       document
         .querySelector('meta[name="theme-color"]')
         ?.getAttribute("content"),
-    ).toBe("#1d4ed8");
+    ).toBe("#4d7c0f");
 
     provider.setTheme("dark");
     await nextTick();

@@ -3,7 +3,7 @@
     <header class="mb-6 flex items-end justify-between flex-wrap gap-3">
       <div class="flex flex-wrap gap-2 items-end">
         <div
-          class="flex gap-1 bg-zinc-100 dark:bg-zinc-800 rounded-lg p-1 print:hidden"
+          class="flex gap-1 bg-zinc-100 dark:bg-[#111111] rounded-lg p-1 print:hidden"
         >
           <button
             v-for="t in tabs"
@@ -11,7 +11,7 @@
             class="px-3 py-1.5 text-sm rounded-md transition"
             :class="
               tab === t.id
-                ? 'bg-white dark:bg-zinc-700 shadow font-medium'
+                ? 'bg-white dark:bg-[#1a1a1a] shadow font-medium'
                 : 'text-zinc-600 dark:text-zinc-300 hover:text-zinc-900'
             "
             @click="setTab(t.id)"
@@ -90,7 +90,7 @@
       <div class="grid grid-cols-1 lg:grid-cols-5 gap-4 mb-4">
         <Card class="p-6 lg:col-span-3">
           <h2 class="text-lg font-semibold mb-3">Importe por mes</h2>
-          <GraficaBarras :datos="mensual" color="#3b82f6" />
+          <GraficaBarras :datos="mensual" color="#4d7c0f" />
         </Card>
         <Card class="p-6 lg:col-span-2 flex flex-col">
           <h2 class="text-lg font-semibold mb-3">Reparto por etapa</h2>
@@ -100,7 +100,7 @@
                 (funnel.etapas || []).map((e) => ({
                   etiqueta: e.nombre,
                   count: e.count,
-                  color: e.color || '#3b82f6',
+                  color: e.color || '#4d7c0f',
                 }))
               "
               centro="Negocios"
@@ -116,7 +116,7 @@
           <div v-for="e in funnel.etapas || []" :key="e.stageId">
             <div class="flex items-center justify-between text-sm mb-1">
               <span class="font-medium flex items-center gap-2">
-                <Badge :hex="e.color || '#3b82f6'" dot-size="h-2.5 w-2.5" />
+                <Badge :hex="e.color || '#4d7c0f'" dot-size="h-2.5 w-2.5" />
                 {{ e.nombre }}
               </span>
               <span class="flex flex-wrap items-center gap-1.5">
@@ -133,13 +133,13 @@
               </span>
             </div>
             <div
-              class="h-3 rounded-full bg-zinc-100 dark:bg-zinc-700 overflow-hidden"
+              class="h-3 rounded-full bg-zinc-100 dark:bg-[#1a1a1a] overflow-hidden"
             >
               <div
                 class="h-full rounded-full transition-all"
                 :style="{
                   width: pct(e.count) + '%',
-                  backgroundColor: e.color || '#3b82f6',
+                  backgroundColor: e.color || '#4d7c0f',
                 }"
               ></div>
             </div>
@@ -255,7 +255,7 @@
               <td class="py-2 pr-3 text-right tabular-nums">
                 {{ formatCurrency(v.valorTotal) }}
               </td>
-              <td class="py-2 text-right tabular-nums text-blue-600">
+              <td class="py-2 text-right tabular-nums text-[#4d7c0f] dark:text-[#c4ff02]">
                 {{ formatCurrency(v.estimado) }}
               </td>
             </tr>
@@ -361,7 +361,7 @@
               valorFmt: String(d.count),
             }))
           "
-          color="#3b82f6"
+          color="#4d7c0f"
           aria-label="Serie de actividad de los últimos 30 días"
         />
       </Card>
@@ -608,7 +608,7 @@
               <input
                 type="checkbox"
                 v-model="scheduleForm.enabled"
-                class="w-4 h-4 rounded border-zinc-300 text-blue-600 focus:ring-blue-500"
+                class="w-4 h-4 rounded border-zinc-300 text-[#4d7c0f] dark:text-[#c4ff02] focus:ring-[#4d7c0f] dark:focus:ring-[#c4ff02]"
               />
               <label class="text-sm">Habilitar este reporte programado</label>
             </div>

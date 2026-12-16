@@ -304,7 +304,7 @@ import { computed, ref, onMounted, watch, nextTick } from "vue";
 
 const props = defineProps({
   datos: { type: Array, default: () => [] },
-  color: { type: String, default: "#3b82f6" },
+  color: { type: String, default: "#4d7c0f" },
   animar: { type: Boolean, default: true },
   duracion: { type: Number, default: 1000 },
   retraso: { type: Number, default: 100 },

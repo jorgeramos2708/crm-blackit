@@ -278,7 +278,7 @@ watch(period, fetchData);
 }
 
 .forecast-summary__value--primary {
-  color: var(--crm-brand, #2563eb);
+  color: var(--crm-brand, #4d7c0f);
 }
 
 .forecast-table {
@@ -383,7 +383,7 @@ watch(period, fetchData);
   width: 28px;
   height: 28px;
   border-radius: 50%;
-  background: var(--crm-brand, #2563eb);
+  background: var(--crm-brand, #4d7c0f);
   color: white;
   display: flex;
   align-items: center;

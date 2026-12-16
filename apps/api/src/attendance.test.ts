@@ -128,7 +128,7 @@ describe("checador público y administración de asistencia", () => {
     expect(forbidden.statusCode).toBe(403);
   });
 
-  it("vincula un kiosko y registra una sola entrada y salida por día", async () => {
+  it("registra una sola entrada y salida por día sin kiosko", async () => {
     const tenant = await createTenant();
     await createUser(tenant.id, "superadmin", "root");
     const employeeId = await createUser(tenant.id, "ventas", "employee");
@@ -148,24 +148,15 @@ describe("checador público y administración de asistencia", () => {
       activo: true,
     });
 
-    const device = await app.inject({
-      method: "POST",
-      url: "/api/asistencia/devices",
-      headers: { cookie: adminCookie },
-      payload: { nombre: "Recepción" },
-    });
-    expect(device.statusCode, device.body).toBe(201);
-    const deviceCookie = cookieFrom(device, "blackit_attendance_device");
-    expect(deviceCookie).not.toBe("");
-
+    // Sin kiosko: el status siempre autoriza al checador público.
     const status = await app.inject({
       method: "GET",
       url: `/api/public/attendance/${tenant.subdominio}/status`,
-      headers: { cookie: deviceCookie },
     });
     expect(status.statusCode, status.body).toBe(200);
     expect(status.json()).toMatchObject({
       authorized: true,
+      device: null,
       tenant: { subdominio: tenant.subdominio },
     });
 
@@ -173,7 +164,6 @@ describe("checador público y administración de asistencia", () => {
     const entry = await app.inject({
       method: "POST",
       url: `/api/public/attendance/${tenant.subdominio}/check`,
-      headers: { cookie: deviceCookie },
       payload: {
         employeeName: "  JOSÉ  PÉREZ ",
         action: "entrada",
@@ -192,7 +182,6 @@ describe("checador público y administración de asistencia", () => {
     const repeated = await app.inject({
       method: "POST",
       url: `/api/public/attendance/${tenant.subdominio}/check`,
-      headers: { cookie: deviceCookie },
       payload: {
         employeeName: "José Pérez",
         action: "entrada",
@@ -204,7 +193,6 @@ describe("checador público y administración de asistencia", () => {
     const duplicateEntry = await app.inject({
       method: "POST",
       url: `/api/public/attendance/${tenant.subdominio}/check`,
-      headers: { cookie: deviceCookie },
       payload: {
         employeeName: "José Pérez",
         action: "entrada",
@@ -216,7 +204,6 @@ describe("checador público y administración de asistencia", () => {
     const exit = await app.inject({
       method: "POST",
       url: `/api/public/attendance/${tenant.subdominio}/check`,
-      headers: { cookie: deviceCookie },
       payload: {
         employeeName: "José Pérez",
         action: "salida",
@@ -240,18 +227,21 @@ describe("checador público y administración de asistencia", () => {
     );
     expect(persisted.rows[0].entry_at).toBeInstanceOf(Date);
     expect(persisted.rows[0].exit_at).toBeInstanceOf(Date);
-    expect(persisted.rows[0].entry_device_id).toBe(device.json().id);
-    expect(persisted.rows[0].exit_device_id).toBe(device.json().id);
+    // Sin kiosko: el dispositivo queda nulo en la jornada.
+    expect(persisted.rows[0].entry_device_id).toBeNull();
+    expect(persisted.rows[0].exit_device_id).toBeNull();
   });
 
-  it("exige un kiosko autorizado, nombres únicos y permite revocarlo", async () => {
+  it("registra sin kiosko y mantiene nombres únicos", async () => {
     const tenant = await createTenant("security");
     await createUser(tenant.id, "superadmin", "root-security");
     const first = await createUser(tenant.id, "ventas", "first-security");
     const second = await createUser(tenant.id, "ventas", "second-security");
     const adminCookie = await login("root-security");
 
-    const unauthorized = await app.inject({
+    // Sin kiosko: el checador público no exige dispositivo. Un empleado
+    // inexistente sí se rechaza con EMPLOYEE_NOT_FOUND.
+    const unknown = await app.inject({
       method: "POST",
       url: `/api/public/attendance/${tenant.subdominio}/check`,
       payload: {
@@ -260,8 +250,8 @@ describe("checador público y administración de asistencia", () => {
         requestId: randomUUID(),
       },
     });
-    expect(unauthorized.statusCode, unauthorized.body).toBe(401);
-    expect(unauthorized.json().code).toBe("DEVICE_UNAUTHORIZED");
+    expect(unknown.statusCode, unknown.body).toBe(404);
+    expect(unknown.json().code).toBe("EMPLOYEE_NOT_FOUND");
 
     for (const userId of [first, second]) {
       const profile = await app.inject({
@@ -274,57 +264,22 @@ describe("checador público y administración de asistencia", () => {
       else expect(profile.statusCode, profile.body).toBe(409);
     }
 
-    const device = await app.inject({
-      method: "POST",
-      url: "/api/asistencia/devices",
-      headers: { cookie: adminCookie },
-      payload: { nombre: "Kiosko revocable" },
-    });
-    const deviceCookie = cookieFrom(device, "blackit_attendance_device");
-    const deviceId = device.json().id;
-
-    const list = await app.inject({
-      method: "GET",
-      url: "/api/asistencia/devices",
-      headers: { cookie: adminCookie },
-    });
-    expect(list.statusCode, list.body).toBe(200);
-    const listed = list.json().find((item: any) => item.id === deviceId);
-    expect(listed).toMatchObject({ nombre: "Kiosko revocable", activo: true });
-    expect(listed.tokenHash).toBeUndefined();
-    expect(listed.token).toBeUndefined();
-
-    const revoked = await app.inject({
-      method: "DELETE",
-      url: `/api/asistencia/devices/${deviceId}`,
-      headers: { cookie: adminCookie },
-    });
-    expect(revoked.statusCode, revoked.body).toBe(200);
-
-    const status = await app.inject({
-      method: "GET",
-      url: `/api/public/attendance/${tenant.subdominio}/status`,
-      headers: { cookie: deviceCookie },
-    });
-    expect(status.statusCode).toBe(200);
-    expect(status.json().authorized).toBe(false);
-
-    const rejected = await app.inject({
+    // Con el perfil creado, el registro público funciona sin cookie.
+    const checked = await app.inject({
       method: "POST",
       url: `/api/public/attendance/${tenant.subdominio}/check`,
-      headers: { cookie: deviceCookie },
       payload: {
         employeeName: "Empleado Uno",
         action: "entrada",
         requestId: randomUUID(),
       },
     });
-    expect(rejected.statusCode, rejected.body).toBe(401);
+    expect(checked.statusCode, checked.body).toBe(200);
     const persisted = await pool.query(
       "SELECT count(*)::int AS count FROM attendance_days WHERE tenant_id = $1",
       [tenant.id],
     );
-    expect(persisted.rows[0].count).toBe(0);
+    expect(persisted.rows[0].count).toBe(1);
   });
   it("rechaza acciones inválidas y un requestId reutilizado para otra acción", async () => {
     const tenant = await createTenant("idempotency");

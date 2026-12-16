@@ -12,7 +12,7 @@
         :required="required"
         :class="[
           $attrs.class ||
-            'w-full px-4 py-2 rounded-lg border border-zinc-300 dark:border-zinc-600 bg-white dark:bg-zinc-700',
+            'w-full px-4 py-2 rounded-lg border border-zinc-300 dark:border-zinc-600 bg-white dark:bg-[#1a1a1a]',
           'pr-11',
         ]"
       />
@@ -43,14 +43,14 @@
       <div
         v-if="abierto"
         ref="calendarioRef"
-        class="fixed z-[60] w-72 rounded-xl border border-zinc-200 bg-white p-3 shadow-lg dark:border-zinc-700 dark:bg-zinc-800"
+        class="fixed z-[60] w-72 rounded-xl border border-zinc-200 bg-white p-3 shadow-lg dark:border-zinc-700 dark:bg-[#111111]"
         :style="posStyle"
         @click="onCalendarClick"
       >
         <div class="mb-2 flex items-center justify-between">
           <button
             type="button"
-            class="rounded p-1 text-zinc-500 hover:bg-zinc-100 dark:hover:bg-zinc-700"
+            class="rounded p-1 text-zinc-500 hover:bg-zinc-100 dark:hover:bg-[#1a1a1a]"
             aria-label="Mes anterior"
             @click="mesAnterior"
           >
@@ -76,7 +76,7 @@
           </div>
           <button
             type="button"
-            class="rounded p-1 text-zinc-500 hover:bg-zinc-100 dark:hover:bg-zinc-700"
+            class="rounded p-1 text-zinc-500 hover:bg-zinc-100 dark:hover:bg-[#1a1a1a]"
             aria-label="Mes siguiente"
             @click="mesSiguiente"
           >
@@ -111,11 +111,11 @@
             class="h-8 rounded-md text-sm transition-colors"
             :class="
               celda.esHoy
-                ? 'font-bold text-blue-600 dark:text-blue-400'
+                ? 'font-bold text-[#4d7c0f] dark:text-[#c4ff02] dark:text-[#4d7c0f] dark:text-[#c4ff02]'
                 : celda.seleccionado
-                  ? 'bg-blue-600 font-medium text-white'
+                  ? 'bg-[#4d7c0f] dark:bg-[#c4ff02] dark:text-black font-medium text-white'
                   : celda.dentro
-                    ? 'text-zinc-700 hover:bg-zinc-100 dark:text-zinc-200 dark:hover:bg-zinc-700'
+                    ? 'text-zinc-700 hover:bg-zinc-100 dark:text-zinc-200 dark:hover:bg-[#1a1a1a]'
                     : 'text-zinc-300 dark:text-zinc-600'
             "
             :disabled="!celda.dentro"
@@ -130,7 +130,7 @@
         >
           <button
             type="button"
-            class="text-xs font-medium text-blue-600 hover:underline dark:text-blue-400"
+            class="text-xs font-medium text-[#4d7c0f] dark:text-[#c4ff02] hover:underline dark:text-[#4d7c0f] dark:text-[#c4ff02]"
             @click="hoy"
           >
             Hoy

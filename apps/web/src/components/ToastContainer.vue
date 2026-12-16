@@ -190,7 +190,7 @@ watch(
   border-left: 4px solid var(--crm-warning, #eab308);
 }
 .toast--info {
-  border-left: 4px solid var(--crm-info, #3b82f6);
+  border-left: 4px solid var(--crm-info, #4d7c0f);
 }
 
 .toast__icon {
@@ -202,7 +202,7 @@ watch(
 .toast--success .toast__icon { color: var(--crm-success, #22c55e); }
 .toast--error .toast__icon { color: var(--crm-destructive, #ef4444); }
 .toast--warning .toast__icon { color: var(--crm-warning, #eab308); }
-.toast--info .toast__icon { color: var(--crm-info, #3b82f6); }
+.toast--info .toast__icon { color: var(--crm-info, #4d7c0f); }
 
 .toast__content {
   flex: 1;
@@ -225,15 +225,15 @@ watch(
   padding: 0.25rem 0.75rem;
   font-size: 0.75rem;
   font-weight: 500;
-  color: var(--crm-brand, #2563eb);
+  color: var(--crm-brand, #4d7c0f);
   background: transparent;
-  border: 1px solid var(--crm-brand, #2563eb);
+  border: 1px solid var(--crm-brand, #4d7c0f);
   border-radius: var(--crm-radius-sm, 0.375rem);
   cursor: pointer;
   transition: background-color 0.2s, color 0.2s;
 }
 .toast__undo-btn:hover {
-  background: var(--crm-brand, #2563eb);
+  background: var(--crm-brand, #4d7c0f);
   color: var(--crm-brand-fg, #fff);
 }
 
@@ -269,7 +269,7 @@ watch(
 .toast--success .toast__progress { color: var(--crm-success, #22c55e); }
 .toast--error .toast__progress { color: var(--crm-destructive, #ef4444); }
 .toast--warning .toast__progress { color: var(--crm-warning, #eab308); }
-.toast--info .toast__progress { color: var(--crm-info, #3b82f6); }
+.toast--info .toast__progress { color: var(--crm-info, #4d7c0f); }
 
 @media (prefers-reduced-motion: reduce) {
   .toast {

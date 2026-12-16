@@ -36,12 +36,12 @@
     <div class="flex gap-2 mb-4 text-xs">
       <span
         v-if="fuentes.outlook?.connected"
-        class="px-2 py-1 rounded-full bg-blue-100 dark:bg-blue-900/30 text-blue-700 dark:text-blue-300"
+        class="px-2 py-1 rounded-full bg-[#ecfccb] dark:bg-[#111111] dark:bg-[#1a1a1a] text-[#3f6212] dark:text-[#c4ff02] dark:text-[#4d7c0f] dark:text-[#c4ff02]"
         >Outlook conectado</span
       >
       <span
         v-else
-        class="px-2 py-1 rounded-full bg-zinc-100 dark:bg-zinc-700 text-zinc-500"
+        class="px-2 py-1 rounded-full bg-zinc-100 dark:bg-[#1a1a1a] text-zinc-500"
         >Outlook: {{ fuentes.outlook?.error || "no conectado" }}</span
       >
       <span
@@ -51,7 +51,7 @@
       >
       <span
         v-else
-        class="px-2 py-1 rounded-full bg-zinc-100 dark:bg-zinc-700 text-zinc-500"
+        class="px-2 py-1 rounded-full bg-zinc-100 dark:bg-[#1a1a1a] text-zinc-500"
         >Google: {{ fuentes.google?.error || "no conectado" }}</span
       >
       <Btn variant="link" to="/settings" class="ml-auto"

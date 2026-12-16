@@ -217,7 +217,7 @@ watch(period, fetchData);
 
 .funnel-stage__fill {
   height: 100%;
-  background: var(--crm-brand, #2563eb);
+  background: var(--crm-brand, #4d7c0f);
   border-radius: var(--crm-radius-md, 0.5rem);
   transition: width 0.5s ease;
 }
@@ -266,8 +266,8 @@ watch(period, fetchData);
 
 .funnel-summary__item--highlight {
   grid-column: span 2;
-  background: color-mix(in srgb, var(--crm-brand, #2563eb) 10%, transparent);
-  border: 1px solid var(--crm-brand, #2563eb);
+  background: color-mix(in srgb, var(--crm-brand, #4d7c0f) 10%, transparent);
+  border: 1px solid var(--crm-brand, #4d7c0f);
 }
 
 .funnel-summary__label {
@@ -284,7 +284,7 @@ watch(period, fetchData);
 }
 
 .funnel-summary__item--highlight .funnel-summary__value {
-  color: var(--crm-brand, #2563eb);
+  color: var(--crm-brand, #4d7c0f);
 }
 
 html.dark .funnel-stage__bar {
