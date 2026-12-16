@@ -46,9 +46,8 @@ const TEMA_BASE = { fondo: "#f3f6fb", panel: "#e9eef6" };
 
 export function applyMarca() {
   try {
-    document.title = ["Blackit", "Varko"].includes(marca.value.nombre)
-      ? "BLACKit! - CRM"
-      : `${marca.value.nombre} - CRM`;
+    // Título fijo del despliegue BlackIT, sin variar por nombre de marca.
+    document.title = "BLACKit! - CRM";
     const root = document.documentElement;
     const t = marca.value.tema || TEMA_BASE;
     const personalizado =

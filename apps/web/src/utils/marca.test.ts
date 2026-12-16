@@ -53,6 +53,7 @@ describe("marca Blackit", () => {
 
     expect(marca.value.nombre).toBe("Acme");
     expect(marca.value.logo).toBe("data:image/png;base64,YXNzbWV0");
-    expect(document.title).toBe("Acme - CRM");
+    // El título es fijo del despliegue, no varía con el nombre de marca.
+    expect(document.title).toBe("BLACKit! - CRM");
   });
 });
