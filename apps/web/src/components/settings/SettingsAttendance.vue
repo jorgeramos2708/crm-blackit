@@ -129,7 +129,7 @@ onMounted(load);
 .attendance-config-heading { @apply flex flex-wrap items-center justify-between gap-3; }
 .attendance-config-heading h3 { @apply text-sm font-semibold text-zinc-900 dark:text-zinc-100; }
 .attendance-config-heading p, .attendance-config-help { @apply mt-1 text-xs text-zinc-500; }
-.attendance-open { @apply rounded-lg bg-green-700 px-3 py-2 text-xs font-medium text-white hover:bg-green-800; }
+.attendance-open { @apply rounded-lg px-3 py-2 text-xs font-medium hover:opacity-90 transition-opacity; background: #ffffff; color: #000000; border: 1px solid var(--card-border); }
 .settings-attendance h4 { @apply mb-1 text-sm font-semibold text-zinc-800 dark:text-zinc-200; }
 .attendance-profile-list { @apply mt-3 space-y-2; }
 .attendance-profile-row { @apply grid grid-cols-1 items-center gap-2 rounded-lg border border-zinc-200 p-3 dark:border-zinc-700 md:grid-cols-[minmax(7rem,0.7fr)_minmax(12rem,1.5fr)_auto_auto]; }
@@ -138,7 +138,7 @@ onMounted(load);
   @apply min-h-9 rounded-lg border border-zinc-300 bg-white px-3 text-sm dark:border-zinc-600 dark:bg-[#111111];
 }
 .attendance-enabled { @apply flex items-center gap-2 whitespace-nowrap text-xs text-zinc-600 dark:text-zinc-300; }
-.attendance-profile-row button { @apply rounded-lg bg-[#4d7c0f] dark:bg-[#c4ff02] dark:text-black px-3 py-2 text-xs font-medium text-white disabled:opacity-50; }
+.attendance-profile-row button { @apply rounded-lg px-3 py-2 text-xs font-medium disabled:opacity-50 transition-opacity hover:opacity-90; background: #ffffff; color: #000000; border: 1px solid var(--card-border); }
 .attendance-config-error { @apply rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700 dark:bg-red-950/30 dark:text-red-300; }
 .attendance-config-empty { @apply py-4 text-center text-sm text-zinc-500; }
 </style>

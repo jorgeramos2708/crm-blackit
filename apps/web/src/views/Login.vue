@@ -175,7 +175,7 @@
         <!-- Footer -->
         <footer class="login-footer">
           <p>¿No tienes cuenta? <a href="#" class="footer-link">Contacta a tu administrador</a></p>
-          <p class="version">v1.1.9</p>
+          <p class="version">v2.12.15</p>
         </footer>
       </div>
     </div>
@@ -482,6 +482,10 @@ html.dark .login-card {
 
 .form-forgot {
   @apply text-sm font-medium hover:underline transition-colors;
+  color: #4d7c0f;
+}
+
+html.dark .form-forgot {
   color: #c4ff02;
 }
 
@@ -509,6 +513,11 @@ html.dark .login-card {
 
 .form-input:focus + .form-input-icon,
 .form-input:not(:placeholder-shown) + .form-input-icon {
+  color: #4d7c0f;
+}
+
+html.dark .form-input:focus + .form-input-icon,
+html.dark .form-input:not(:placeholder-shown) + .form-input-icon {
   color: #c4ff02;
 }
 
@@ -610,15 +619,26 @@ html.dark .form-error {
 .login-attendance {
   @apply mt-5 flex flex-col items-center gap-1 rounded-xl border border-zinc-200 bg-zinc-50 px-4 py-3 text-center text-sm dark:border-zinc-700 dark:bg-[#111111]/60;
 }
-.login-attendance span { @apply text-xs text-[var(--fg-muted)]; }
-.login-attendance a { @apply font-medium hover:underline; color: #c4ff02; }
+.login-attendance span {
+  @apply text-xs;
+  color: #000000;
+}
+html.dark .login-attendance span { color: #ffffff; }
+.login-attendance a {
+  @apply font-medium hover:underline;
+  color: #4d7c0f;
+}
+html.dark .login-attendance a { color: #c4ff02; }
 
-/* Textos de apoyo: blanco puro en noche (sobre tarjeta negra); en día
-   conservan tono oscuro legible sobre la tarjeta blanca. */
-html.dark .login-attendance span,
-html.dark .login-divider span,
-html.dark .login-footer p,
-html.dark .version {
+/* Footer y versión: fuera de la tarjeta, sobre la página negra — blanco
+   siempre para resaltar. */
+.login-footer p {
+  @apply text-sm;
+  color: #ffffff;
+}
+
+.version {
+  @apply text-xs;
   color: #ffffff;
 }
 
@@ -635,7 +655,12 @@ html.dark .version {
 }
 
 .login-divider span {
-  @apply text-xs text-[var(--fg-muted)] bg-transparent px-0;
+  @apply text-xs bg-transparent px-0;
+  color: #000000;
+}
+
+html.dark .login-divider span {
+  color: #ffffff;
 }
 
 /* SSO Buttons */
@@ -665,17 +690,13 @@ html.dark .version {
   @apply mt-8 text-center space-y-2;
 }
 
-.login-footer p {
-  @apply text-sm text-[var(--fg-muted)];
-}
-
 .footer-link {
   @apply hover:underline font-medium;
-  color: #c4ff02;
+  color: #4d7c0f;
 }
 
-.version {
-  @apply text-xs text-[var(--fg-subtle)];
+html.dark .footer-link {
+  color: #c4ff02;
 }
 
 /* Animations */

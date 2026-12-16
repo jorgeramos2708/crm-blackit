@@ -96,8 +96,22 @@
             <Icon name="calendario" class="h-5 w-5 text-zinc-500" />
             <span class="flex-1">
               <span class="block font-semibold">Asistencia</span>
-              <span class="block text-xs text-zinc-500">Nombres para checar y kioskos autorizados</span>
+              <span class="block text-xs text-zinc-500">Nombres de usuario para checar</span>
             </span>
+            <svg
+              class="h-4 w-4 text-zinc-400 transition-transform"
+              :class="acordeon === 'asistencia' ? '' : '-rotate-90'"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="2"
+              viewBox="0 0 24 24"
+            >
+              <path
+                stroke-linecap="round"
+                stroke-linejoin="round"
+                d="M19 9l-7 7-7-7"
+              />
+            </svg>
           </button>
           <div v-show="acordeon === 'asistencia'" class="px-5 pb-5">
             <SettingsAttendance :usuarios="usuarios" />
@@ -143,7 +157,12 @@
                 placeholder="Nombre del equipo"
                 class="flex-1"
               />
-              <Btn type="submit" variant="icon">+</Btn>
+              <Btn
+                type="submit"
+                class="!bg-white !text-black border border-zinc-300 dark:border-zinc-600"
+              >
+                Nuevo equipo
+              </Btn>
             </form>
             <ul class="divide-y divide-zinc-200 dark:divide-zinc-700">
               <li v-for="eq in equipos" :key="eq.id" class="py-3">
@@ -236,281 +255,6 @@
       </div>
     </div>
 
-    <div v-if="isFullAdmin" class="panel-flat mb-3 overflow-hidden">
-      <button
-        @click="acordeon = acordeon === 'marca' ? '' : 'marca'"
-        class="flex w-full items-center gap-3 p-5 text-left"
-      >
-        <Icon name="marca" class="h-5 w-5 text-zinc-500" />
-        <span class="flex-1">
-          <span class="block font-semibold">Personalización de CRM</span>
-          <span class="block text-xs text-zinc-500"
-            >Tema, nombre, logo y colores de este despliegue</span
-          >
-        </span>
-        <svg
-          class="h-4 w-4 text-zinc-400 transition-transform"
-          :class="acordeon === 'marca' ? '' : '-rotate-90'"
-          fill="none"
-          stroke="currentColor"
-          stroke-width="2"
-          viewBox="0 0 24 24"
-        >
-          <path
-            stroke-linecap="round"
-            stroke-linejoin="round"
-            d="M19 9l-7 7-7-7"
-          />
-        </svg>
-      </button>
-      <div v-show="acordeon === 'marca'" class="px-5 pb-5">
-        <form @submit.prevent="guardarMarca" class="space-y-4">
-          <Field label="Nombre del espacio">
-            <Input
-              v-model="marcaForm.nombre"
-              type="text"
-              maxlength="60"
-              placeholder="CRM"
-              class="w-full"
-            />
-          </Field>
-          <div>
-            <label class="block text-sm mb-1">Tema general del CRM</label>
-            <div class="flex flex-wrap gap-2 mb-2">
-              <button
-                v-for="t in temasPreset"
-                :key="t.nombre"
-                type="button"
-                @click="aplicarTema(t)"
-                class="flex items-center gap-2 rounded-xl border-2 px-3 py-2 text-xs"
-                :class="
-                  temaActivo(t)
-                    ? 'border-zinc-900 dark:border-zinc-100'
-                    : 'border-zinc-200 dark:border-zinc-700'
-                "
-                :title="t.nombre"
-              >
-                <span class="flex -space-x-1">
-                  <span
-                    class="h-5 w-5 rounded-full border border-zinc-300"
-                    :style="{ backgroundColor: t.fondo }"
-                  ></span>
-                  <span
-                    class="h-5 w-5 rounded-full border border-zinc-300"
-                    :style="{ backgroundColor: t.panel }"
-                  ></span>
-                  <span
-                    class="h-5 w-5 rounded-full border border-zinc-300"
-                    :style="{ backgroundColor: t.primario }"
-                  ></span>
-                </span>
-                {{ t.nombre }}
-              </button>
-            </div>
-            <div class="grid grid-cols-2 gap-3">
-              <div class="flex items-center gap-2">
-                <input
-                  v-model="marcaForm.temaFondo"
-                  type="color"
-                  class="h-9 w-12 cursor-pointer rounded-lg border border-zinc-300 dark:border-zinc-600 bg-white dark:bg-[#1a1a1a] p-1"
-                />
-                <span class="text-xs text-zinc-500">Fondo</span>
-              </div>
-              <div class="flex items-center gap-2">
-                <input
-                  v-model="marcaForm.temaPanel"
-                  type="color"
-                  class="h-9 w-12 cursor-pointer rounded-lg border border-zinc-300 dark:border-zinc-600 bg-white dark:bg-[#1a1a1a] p-1"
-                />
-                <span class="text-xs text-zinc-500">Paneles</span>
-              </div>
-            </div>
-          </div>
-          <div>
-            <label class="block text-sm mb-1"
-              >Color de los módulos del menú</label
-            >
-            <div class="flex items-center gap-3">
-              <input
-                v-model="marcaForm.color"
-                type="color"
-                class="h-10 w-14 cursor-pointer rounded-lg border border-zinc-300 dark:border-zinc-600 bg-white dark:bg-[#1a1a1a] p-1"
-              />
-              <div class="flex gap-1.5">
-                <button
-                  v-for="c in [
-                    '#1c1917',
-                    '#0F6CBD',
-                    '#047857',
-                    '#B45309',
-                    '#9D174D',
-                  ]"
-                  :key="c"
-                  type="button"
-                  @click="marcaForm.color = c"
-                  class="h-7 w-7 rounded-full border border-zinc-300"
-                  :style="{ backgroundColor: c }"
-                  :title="c"
-                ></button>
-              </div>
-              <button
-                type="button"
-                @click="marcaForm.color = ''"
-                class="text-xs text-zinc-500 hover:underline"
-              >
-                Restablecer
-              </button>
-            </div>
-          </div>
-          <div>
-            <label class="block text-sm mb-1"
-              >Logo (PNG/JPG, máx. 500 KB)</label
-            >
-            <div class="flex items-center gap-3">
-              <img
-                v-if="marcaLogoPreview"
-                :src="marcaLogoPreview"
-                alt="logo"
-                class="h-12 w-12 rounded-xl object-cover border border-zinc-200 dark:border-zinc-700"
-              />
-              <label
-                class="px-4 py-2 rounded-lg border border-zinc-300 dark:border-zinc-600 text-sm cursor-pointer hover:bg-zinc-50 dark:hover:bg-[#1a1a1a]"
-              >
-                Elegir archivo
-                <input
-                  type="file"
-                  accept="image/png,image/jpeg,image/webp"
-                  class="hidden"
-                  @change="elegirLogo"
-                />
-              </label>
-              <button
-                v-if="marcaLogoPreview"
-                type="button"
-                @click="quitarLogo"
-                class="text-xs text-red-600 hover:underline"
-              >
-                Quitar
-              </button>
-            </div>
-          </div>
-          <div>
-            <label class="block text-sm mb-1">Fondo del inicio de sesión</label>
-            <div class="flex flex-wrap items-center gap-2">
-              <button
-                v-for="f in fondosPreset"
-                :key="f.valor || 'def'"
-                type="button"
-                @click="
-                  marcaForm.fondo = f.valor;
-                  marcaFondoPreview = '';
-                "
-                class="h-10 w-16 rounded-lg border-2 overflow-hidden"
-                :class="
-                  marcaForm.fondo === f.valor && !marcaFondoPreview
-                    ? 'border-zinc-900 dark:border-zinc-100'
-                    : 'border-zinc-200 dark:border-zinc-700'
-                "
-                :title="f.nombre"
-              >
-                <span class="block h-full w-full" :style="f.estilo"></span>
-              </button>
-              <label
-                class="px-4 py-2 rounded-lg border border-zinc-300 dark:border-zinc-600 text-sm cursor-pointer hover:bg-zinc-50 dark:hover:bg-[#1a1a1a]"
-              >
-                Subir imagen
-                <input
-                  type="file"
-                  accept="image/png,image/jpeg,image/webp"
-                  class="hidden"
-                  @change="elegirFondo"
-                />
-              </label>
-              <button
-                v-if="fondoActualPreview"
-                type="button"
-                @click="quitarFondo"
-                class="text-xs text-red-600 hover:underline"
-              >
-                Restablecer
-              </button>
-            </div>
-          </div>
-          <div class="flex items-center gap-2">
-            <Btn
-              type="submit"
-              :disabled="saving || !marcaCargada"
-              :loading="saving"
-            >
-              {{ saving ? "Guardando..." : "Guardar" }}
-            </Btn>
-            <Btn type="button" variant="outline" @click="showPreview = true">
-              Previsualización
-            </Btn>
-            <span v-if="marcaMsg" class="text-sm text-zinc-500">{{
-              marcaMsg
-            }}</span>
-          </div>
-        </form>
-      </div>
-    </div>
-
-    <div
-      v-if="showPreview"
-      class="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4"
-      @click.self="showPreview = false"
-    >
-      <div class="w-full max-w-sm overflow-hidden rounded-2xl">
-        <div
-          class="relative flex min-h-[480px] items-center justify-center p-6"
-          :style="previewFondoStyle"
-        >
-          <div class="absolute inset-0 bg-white/40"></div>
-          <div class="relative w-full rounded-2xl bg-white p-6 shadow-xl">
-            <div class="mb-4 text-center">
-              <img
-                v-if="marcaLogoPreview"
-                :src="marcaLogoPreview"
-                alt="logo"
-                class="mx-auto mb-2 h-10 w-10 rounded-xl object-cover"
-              />
-              <p class="text-xs font-semibold tracking-[0.2em] text-zinc-500">
-                {{ previewNombre }}
-              </p>
-              <h3 class="mt-1 text-xl font-bold">Inicio de Sesión</h3>
-            </div>
-            <div class="space-y-3">
-              <div
-                class="rounded-lg border border-zinc-300 px-4 py-2.5 text-sm text-zinc-400"
-              >
-                nombre@empresa.com
-              </div>
-              <div
-                class="rounded-lg border border-zinc-300 px-4 py-2.5 text-sm text-zinc-400"
-              >
-                ••••••••••
-              </div>
-              <div
-                class="rounded-lg px-4 py-2.5 text-center text-sm font-medium text-white"
-                :style="previewBtnStyle"
-                :class="{ 'bg-zinc-900': !marcaForm.color }"
-              >
-                Iniciar Sesión
-              </div>
-            </div>
-            <p class="mt-3 text-center text-[11px] text-zinc-500">
-              Vista previa sin guardar
-            </p>
-          </div>
-        </div>
-        <button
-          @click="showPreview = false"
-          class="w-full bg-zinc-900 px-4 py-2.5 text-sm font-medium text-white"
-        >
-          Cerrar
-        </button>
-      </div>
-    </div>
 
     <div class="panel-flat mb-3 overflow-hidden">
       <button
@@ -1043,167 +787,6 @@ const scopesText = ref("");
 const saving = ref(false);
 const saveMsg = ref("");
 
-const marcaForm = ref({
-  nombre: "",
-  color: "",
-  logo: "",
-  fondo: "",
-  temaFondo: "#f3f6fb",
-  temaPanel: "#e9eef6",
-});
-const marcaCargada = ref(false);
-const marcaLogoPreview = ref("");
-const marcaFondoPreview = ref("");
-const marcaMsg = ref("");
-const showPreview = ref(false);
-const temasPreset = [
-  {
-    nombre: "Blackit",
-    fondo: "#f3f6fb",
-    panel: "#e9eef6",
-    primario: "#3f6212",
-  },
-  {
-    nombre: "Alabastro",
-    fondo: "#faf9f7",
-    panel: "#f1eee7",
-    primario: "#1c1917",
-  },
-  { nombre: "Océano", fondo: "#f4f8fb", panel: "#e6eef5", primario: "#0F6CBD" },
-  { nombre: "Bosque", fondo: "#f5f8f4", panel: "#e5efe1", primario: "#047857" },
-  { nombre: "Vino", fondo: "#faf6f6", panel: "#f2e7e5", primario: "#9D174D" },
-  {
-    nombre: "Grafito",
-    fondo: "#f4f4f5",
-    panel: "#e2e2e6",
-    primario: "#3f3f46",
-  },
-];
-const aplicarTema = (t) => {
-  marcaForm.value.temaFondo = t.fondo;
-  marcaForm.value.temaPanel = t.panel;
-  marcaForm.value.color = t.primario;
-};
-const temaActivo = (t) =>
-  marcaForm.value.temaFondo === t.fondo &&
-  marcaForm.value.temaPanel === t.panel;
-const fondosPreset = [
-  {
-    nombre: "Por defecto",
-    valor: "",
-    estilo: "background: linear-gradient(135deg, #e9e4d9, #d7d0c2)",
-  },
-  { nombre: "Arena", valor: "#e9e4d9", estilo: "background-color: #e9e4d9" },
-  { nombre: "Azul", valor: "#0F6CBD", estilo: "background-color: #0F6CBD" },
-  { nombre: "Verde", valor: "#047857", estilo: "background-color: #047857" },
-  { nombre: "Grafito", valor: "#1c1917", estilo: "background-color: #1c1917" },
-];
-const fondoActualPreview = computed(
-  () => marcaFondoPreview.value || marcaForm.value.fondo,
-);
-const previewFondoStyle = computed(() => {
-  const f = marcaFondoPreview.value || marcaForm.value.fondo;
-  if (f && f.startsWith("data:"))
-    return {
-      backgroundImage: `url(${f})`,
-      backgroundSize: "cover",
-      backgroundPosition: "center",
-    };
-  if (f) return { backgroundColor: f };
-  return { background: "linear-gradient(135deg, #e9e4d9, #d7d0c2)" };
-});
-const previewBtnStyle = computed(() =>
-  marcaForm.value.color ? { backgroundColor: marcaForm.value.color } : {},
-);
-const previewNombre = computed(() => marcaForm.value.nombre || "CRM");
-
-const elegirFondo = (ev) => {
-  const file = ev.target.files?.[0];
-  if (!file) return;
-  if (file.size > 1000000) {
-    marcaMsg.value = "La foto debe pesar menos de 1 MB";
-    ev.target.value = "";
-    return;
-  }
-  const reader = new FileReader();
-  reader.onload = () => {
-    marcaFondoPreview.value = String(reader.result || "");
-    marcaMsg.value = "";
-  };
-  reader.readAsDataURL(file);
-  ev.target.value = "";
-};
-
-const quitarFondo = () => {
-  marcaForm.value.fondo = "__quitar__";
-  marcaFondoPreview.value = "";
-};
-
-const elegirLogo = (ev) => {
-  const file = ev.target.files?.[0];
-  if (!file) return;
-  if (file.size > 500000) {
-    marcaMsg.value = "El logo debe pesar menos de 500 KB";
-    ev.target.value = "";
-    return;
-  }
-  const reader = new FileReader();
-  reader.onload = () => {
-    marcaForm.value.logo = String(reader.result || "");
-    marcaLogoPreview.value = marcaForm.value.logo;
-    marcaMsg.value = "";
-  };
-  reader.readAsDataURL(file);
-  ev.target.value = "";
-};
-
-const quitarLogo = () => {
-  marcaForm.value.logo = "__quitar__";
-  marcaLogoPreview.value = "";
-};
-
-const guardarMarca = async () => {
-  saving.value = true;
-  marcaMsg.value = "";
-  try {
-    const payload = {
-      nombre: marcaForm.value.nombre,
-      color: marcaForm.value.color,
-      tema: {
-        fondo: marcaForm.value.temaFondo,
-        panel: marcaForm.value.temaPanel,
-      },
-    };
-    payload.logo =
-      marcaForm.value.logo === "__quitar__"
-        ? ""
-        : marcaForm.value.logo || undefined;
-    if (marcaForm.value.fondo === "__quitar__") payload.fondo = "";
-    else if (marcaFondoPreview.value) payload.fondo = marcaFondoPreview.value;
-    else if (marcaForm.value.fondo) payload.fondo = marcaForm.value.fondo;
-    await axios.put("/api/ajustes/marca", payload);
-    const { loadMarca: reload, marca: marcaActual } =
-      await import("../utils/marca.js");
-    await reload();
-    marcaForm.value = {
-      nombre:
-        marcaActual.value.nombre === "CRM" ? "" : marcaActual.value.nombre,
-      color: marcaActual.value.color,
-      logo: "",
-      fondo: marcaActual.value.fondo,
-      temaFondo: marcaActual.value.tema.fondo,
-      temaPanel: marcaActual.value.tema.panel,
-    };
-    marcaLogoPreview.value = marcaActual.value.logo;
-    marcaFondoPreview.value = "";
-    marcaMsg.value = "Marca guardada";
-  } catch (e) {
-    marcaMsg.value = e.response?.data?.error || "Error guardando";
-  } finally {
-    saving.value = false;
-  }
-};
-
 const tokens = ref([]);
 const tokenName = ref("");
 const newToken = ref("");
@@ -1470,23 +1053,6 @@ onMounted(async () => {
     statusError.value = "No se pudo consultar el estado";
   }
   await fetchTokens();
-  try {
-    const { data } = await axios.get("/api/ajustes/marca");
-    marcaForm.value = {
-      nombre: data.nombre === "CRM" ? "" : data.nombre || "",
-      color: data.color || "",
-      logo: "",
-      fondo: data.fondo || "",
-      temaFondo: (data.tema || {}).fondo || "#f3f6fb",
-      temaPanel: (data.tema || {}).panel || "#e9eef6",
-    };
-    marcaLogoPreview.value = data.logo || "";
-    marcaFondoPreview.value = "";
-    marcaCargada.value = true;
-  } catch {
-    marcaCargada.value = true;
-    /* */
-  }
   if (canManageUsers.value) await fetchUsuarios();
   if (isFullAdmin.value) {
     await fetchEquipos();
