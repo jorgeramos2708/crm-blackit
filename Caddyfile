@@ -1,0 +1,6 @@
+# TLS automático (Let's Encrypt) + redirect HTTP→HTTPS.
+# El certificado se emite y renueva solo; Caddy redirige http:// a https://.
+crm.blackit.com.mx {
+    reverse_proxy crm-web:80
+    encode zstd gzip
+}

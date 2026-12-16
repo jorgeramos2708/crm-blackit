@@ -83,7 +83,8 @@ services:
       HOST: 0.0.0.0
       DATABASE_URL: postgres://crm:${POSTGRES_PASSWORD:-crm_dev_password}@postgres:5432/crm
       REDIS_URL: redis://:${REDIS_PASSWORD:-crm_redis_password}@redis:6379
-      CORS_ORIGIN: http://localhost:8081
+      CORS_ORIGIN: ${CORS_ORIGIN:-http://localhost:8081}
+      FRONTEND_URL: ${FRONTEND_URL:-http://localhost:8081}
       JWT_SECRET: ${JWT_SECRET:-}
       SESSION_SECRET: ${SESSION_SECRET:-}
       SUPERADMIN_PASSWORD: ${SUPERADMIN_PASSWORD:-}
@@ -182,12 +183,29 @@ services:
         VITE_API_URL: ""
     container_name: crm-web
     ports:
-      - "8081:80"
+      - "127.0.0.1:8081:80"
     environment:
       VITE_APP_NAME: Blackit
     depends_on:
       - api
     restart: unless-stopped
+
+  # TLS automático (Let's Encrypt) y redirect HTTP→HTTPS.
+  # En desarrollo local es inofensivo: solo fallará suavemente al intentar
+  # emitir el certificado del dominio (el DNS apunta al VPS).
+  caddy:
+    image: caddy:2-alpine
+    container_name: crm-caddy
+    restart: unless-stopped
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    depends_on:
+      - web
 
   # Fase 3 — Metabase (BI opcional). Arranque manual:
   #   docker compose --profile bi up -d metabase
@@ -217,3 +235,5 @@ volumes:
   redis_data:
   minio_data:
   metabase_data:
+  caddy_data:
+  caddy_config:
