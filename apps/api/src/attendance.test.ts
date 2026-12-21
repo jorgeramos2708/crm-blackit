@@ -281,6 +281,66 @@ describe("checador público y administración de asistencia", () => {
     );
     expect(persisted.rows[0].count).toBe(1);
   });
+  it("checa con el nombre de cuenta aunque no exista perfil de asistencia", async () => {
+    const tenant = await createTenant("fallback");
+    await createUser(tenant.id, "superadmin", "admin-fallback");
+    const employeeId = await createUser(
+      tenant.id,
+      "ventas",
+      "María Sin Perfil",
+    );
+
+    // Sin crear perfil de asistencia: el fallback resuelve por users.name.
+    const entry = await app.inject({
+      method: "POST",
+      url: `/api/public/attendance/${tenant.subdominio}/check`,
+      payload: {
+        employeeName: "  maría   sin perfil ",
+        action: "entrada",
+        requestId: randomUUID(),
+      },
+    });
+    expect(entry.statusCode, entry.body).toBe(200);
+    expect(entry.json()).toMatchObject({
+      ok: true,
+      action: "entrada",
+      displayName: "María Sin Perfil",
+      nextAction: "salida",
+    });
+
+    const persisted = await pool.query(
+      "SELECT count(*)::int AS count FROM attendance_days WHERE user_id = $1",
+      [employeeId],
+    );
+    expect(persisted.rows[0].count).toBe(1);
+  });
+
+  it("no resuelve nombres ambiguos sin perfil (exige configurar el perfil)", async () => {
+    const tenant = await createTenant("ambiguo");
+    await createUser(tenant.id, "superadmin", "admin-ambiguo");
+    // Dos usuarios activos con el MISMO nombre y sin perfil → ambiguo.
+    // (El helper deriva el email del label: creamos con labels únicos y
+    // luego igualamos el nombre.)
+    const first = await createUser(tenant.id, "ventas", "juan-uno");
+    const second = await createUser(tenant.id, "ventas", "juan-dos");
+    await pool.query(
+      "UPDATE users SET name = 'Juan Repetido' WHERE id = ANY($1::uuid[])",
+      [[first, second]],
+    );
+
+    const entry = await app.inject({
+      method: "POST",
+      url: `/api/public/attendance/${tenant.subdominio}/check`,
+      payload: {
+        employeeName: "Juan Repetido",
+        action: "entrada",
+        requestId: randomUUID(),
+      },
+    });
+    expect(entry.statusCode, entry.body).toBe(404);
+    expect(entry.json().code).toBe("EMPLOYEE_NOT_FOUND");
+  });
+
   it("rechaza acciones inválidas y un requestId reutilizado para otra acción", async () => {
     const tenant = await createTenant("idempotency");
     await createUser(tenant.id, "superadmin", "root-idempotency");

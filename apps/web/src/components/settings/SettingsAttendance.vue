@@ -31,14 +31,23 @@
           class="attendance-profile-row"
         >
           <span class="attendance-account-name">{{ user.name }}</span>
-          <input
-            v-model="forms[user.id].displayName"
-            :data-testid="`profile-name-${user.id}`"
-            type="text"
-            maxlength="150"
-            aria-label="Nombre para asistencia"
-            placeholder="Nombre y apellidos"
-          />
+          <div class="attendance-name-field">
+            <input
+              v-model="forms[user.id].displayName"
+              :data-testid="`profile-name-${user.id}`"
+              type="text"
+              maxlength="150"
+              aria-label="Nombre para asistencia"
+              placeholder="Nombre y apellidos"
+            />
+            <span
+              v-if="!profileIds.has(user.id)"
+              class="attendance-uses-account"
+              data-testid="uses-account-name"
+            >
+              Usa el nombre de la cuenta
+            </span>
+          </div>
           <label class="attendance-enabled">
             <input
               v-model="forms[user.id].activo"
@@ -74,6 +83,7 @@ const tenant = ref(null);
 const forms = reactive({});
 const saving = reactive({});
 const error = ref("");
+const profileIds = ref(new Set());
 const activeUsers = computed(() => props.usuarios.filter((user) => user.activo));
 
 watch(
@@ -93,7 +103,9 @@ async function load() {
   try {
     const profileResponse = await axios.get("/api/asistencia/profiles");
     tenant.value = profileResponse.data.tenant;
+    profileIds.value = new Set();
     for (const profile of profileResponse.data.items) {
+      profileIds.value.add(profile.userId);
       forms[profile.userId] = {
         displayName: profile.displayName,
         activo: profile.activo,
@@ -134,6 +146,8 @@ onMounted(load);
 .attendance-profile-list { @apply mt-3 space-y-2; }
 .attendance-profile-row { @apply grid grid-cols-1 items-center gap-2 rounded-lg border border-zinc-200 p-3 dark:border-zinc-700 md:grid-cols-[minmax(7rem,0.7fr)_minmax(12rem,1.5fr)_auto_auto]; }
 .attendance-account-name { @apply truncate text-xs text-zinc-500; }
+.attendance-name-field { @apply flex flex-col gap-0.5; }
+.attendance-uses-account { @apply text-[10px] leading-tight text-zinc-400; }
 .attendance-profile-row input[type="text"] {
   @apply min-h-9 rounded-lg border border-zinc-300 bg-white px-3 text-sm dark:border-zinc-600 dark:bg-[#111111];
 }

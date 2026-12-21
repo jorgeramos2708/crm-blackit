@@ -76,4 +76,25 @@ describe("Configuración de asistencia", () => {
     expect(wrapper.findAll('[data-testid="revoke-device-d1"]').length).toBe(0);
     expect(mockedGet).not.toHaveBeenCalledWith("/api/asistencia/devices");
   });
+
+  it("indica 'Usa el nombre de la cuenta' solo para usuarios sin perfil", async () => {
+    const wrapper = await mountSettings();
+    // u1 tiene perfil → su fila no lleva el indicador
+    const u1Field = wrapper
+      .get('[data-testid="profile-name-u1"]')
+      .element.closest(".attendance-name-field");
+    expect(
+      u1Field?.querySelector('[data-testid="uses-account-name"]'),
+    ).toBeNull();
+    // u2 sin perfil → nombre de cuenta precargado + indicador
+    expect(wrapper.get('[data-testid="profile-name-u2"]').element.value).toBe(
+      "Cuenta Dos", // precargado del nombre de cuenta
+    );
+    const u2Field = wrapper
+      .get('[data-testid="profile-name-u2"]')
+      .element.closest(".attendance-name-field");
+    expect(
+      u2Field?.querySelector('[data-testid="uses-account-name"]'),
+    ).toBeTruthy();
+  });
 });

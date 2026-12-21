@@ -194,7 +194,28 @@ async function checkAttendance(
       ),
     )
     .limit(1);
-  if (!employee) {
+
+  // Fallback: sin perfil de asistencia, el nombre de cuenta del usuario sirve
+  // para checar. Si dos usuarios activos comparten el nombre, no se resuelve
+  // (ambiguo) y se exige configurar el perfil, como hasta ahora.
+  let resolvedEmployee: { userId: string; displayName: string } | undefined =
+    employee;
+  if (!resolvedEmployee) {
+    const candidates = await db
+      .select({ id: users.id, name: users.name })
+      .from(users)
+      .where(and(eq(users.tenantId, tenant.id), eq(users.activo, true)));
+    const matches = candidates.filter(
+      (candidate) => normalizeAttendanceName(candidate.name) === normalizedName,
+    );
+    if (matches.length === 1) {
+      resolvedEmployee = {
+        userId: matches[0].id,
+        displayName: String(matches[0].name).trim().replace(/\s+/g, " "),
+      };
+    }
+  }
+  if (!resolvedEmployee) {
     throw new AttendanceError(
       404,
       "EMPLOYEE_NOT_FOUND",
@@ -208,7 +229,7 @@ async function checkAttendance(
     .where(
       and(
         eq(attendanceDays.tenantId, tenant.id),
-        eq(attendanceDays.userId, employee.userId),
+        eq(attendanceDays.userId, resolvedEmployee.userId),
         or(
           eq(attendanceDays.entryRequestId, requestId),
           eq(attendanceDays.exitRequestId, requestId),
@@ -218,26 +239,34 @@ async function checkAttendance(
     .limit(1);
   if (alreadyProcessed) {
     assertRequestMatches(alreadyProcessed, action, requestId);
-    return publicResponse(alreadyProcessed, action, employee.displayName);
+    return publicResponse(
+      alreadyProcessed,
+      action,
+      resolvedEmployee.displayName,
+    );
   }
 
   const client = await pool.connect();
   try {
     await client.query("BEGIN");
     await client.query("SELECT pg_advisory_xact_lock(hashtext($1))", [
-      employee.userId,
+      resolvedEmployee.userId,
     ]);
     const duplicate = await client.query(
       `SELECT * FROM public.attendance_days
        WHERE tenant_id = $1 AND user_id = $2
          AND (entry_request_id = $3 OR exit_request_id = $3)
        LIMIT 1`,
-      [tenant.id, employee.userId, requestId],
+      [tenant.id, resolvedEmployee.userId, requestId],
     );
     if (duplicate.rowCount) {
       assertRequestMatches(duplicate.rows[0], action, requestId);
       await client.query("COMMIT");
-      return publicResponse(duplicate.rows[0], action, employee.displayName);
+      return publicResponse(
+        duplicate.rows[0],
+        action,
+        resolvedEmployee.displayName,
+      );
     }
 
     if (action === "entrada") {
@@ -256,8 +285,8 @@ async function checkAttendance(
          RETURNING *`,
         [
           tenant.id,
-          employee.userId,
-          employee.displayName,
+          resolvedEmployee.userId,
+          resolvedEmployee.displayName,
           device?.id ?? null,
           requestId,
         ],
@@ -270,14 +299,18 @@ async function checkAttendance(
         );
       }
       await client.query("COMMIT");
-      return publicResponse(inserted.rows[0], action, employee.displayName);
+      return publicResponse(
+        inserted.rows[0],
+        action,
+        resolvedEmployee.displayName,
+      );
     }
 
     const openDay = await client.query(
       `SELECT id FROM public.attendance_days
        WHERE tenant_id = $1 AND user_id = $2 AND exit_at IS NULL
        ORDER BY entry_at DESC LIMIT 1 FOR UPDATE`,
-      [tenant.id, employee.userId],
+      [tenant.id, resolvedEmployee.userId],
     );
     if (!openDay.rowCount) {
       throw new AttendanceError(
@@ -301,7 +334,11 @@ async function checkAttendance(
       );
     }
     await client.query("COMMIT");
-    return publicResponse(updated.rows[0], action, employee.displayName);
+    return publicResponse(
+      updated.rows[0],
+      action,
+      resolvedEmployee.displayName,
+    );
   } catch (error) {
     await client.query("ROLLBACK").catch(() => {});
     const pgCode = (error as any)?.code || (error as any)?.cause?.code;

@@ -40,6 +40,7 @@ import {
   ajustes,
   meetingTypes,
   meetingSlots,
+  attendanceProfiles,
 } from "../db/schema.js";
 import { leadScoringRules } from "../db/schema.js";
 import {
@@ -65,6 +66,7 @@ import {
 } from "../services/auth.js";
 import { authMiddleware, requireRole } from "../middleware/auth.js";
 import { registerAttendanceRoutes } from "./attendance.js";
+import { normalizeAttendanceName } from "./attendance.js";
 import {
   createPipelineStage,
   deletePipelineStage,
@@ -2795,6 +2797,21 @@ export async function registerAuthRoutes(app: FastifyInstance) {
               tenantId: tenantId || null,
             })
             .returning();
+          // Perfil de asistencia automático: el usuario puede checar con su
+          // nombre de cuenta sin configuración extra. Idempotente.
+          if (tenantId && user.id) {
+            await drizzle(client)
+              .insert(attendanceProfiles)
+              .values({
+                userId: user.id,
+                tenantId,
+                displayName: String(name).trim().replace(/\s+/g, " "),
+                normalizedName: normalizeAttendanceName(name),
+                activo: true,
+                updatedAt: new Date(),
+              })
+              .onConflictDoNothing();
+          }
           await client.query("COMMIT");
           transactionOpen = false;
           const { passwordHash, ...safe } = user;

@@ -1,0 +1,5 @@
+{
+  "authorized": true,
+  "device": null,
+  "tenant": { "nombre": "Default Tenant", "subdominio": "default" }
+}
