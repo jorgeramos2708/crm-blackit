@@ -84,74 +84,6 @@
             <SettingsUsers :usuarios="usuarios" @reload="fetchUsuarios" />
           </div>
         </div>
-        <!-- Asistencia (admin) -->
-        <div
-          v-if="isFullAdmin"
-          class="rounded-xl border border-zinc-200 dark:border-zinc-700 overflow-hidden"
-        >
-          <button
-            @click="acordeon = acordeon === 'asistencia' ? '' : 'asistencia'"
-            class="flex w-full items-center gap-3 p-5 text-left"
-          >
-            <Icon name="calendario" class="h-5 w-5 text-zinc-500" />
-            <span class="flex-1">
-              <span class="block font-semibold">Asistencia</span>
-              <span class="block text-xs text-zinc-500">Nombres de usuario para checar</span>
-            </span>
-            <svg
-              class="h-4 w-4 text-zinc-400 transition-transform"
-              :class="acordeon === 'asistencia' ? '' : '-rotate-90'"
-              fill="none"
-              stroke="currentColor"
-              stroke-width="2"
-              viewBox="0 0 24 24"
-            >
-              <path
-                stroke-linecap="round"
-                stroke-linejoin="round"
-                d="M19 9l-7 7-7-7"
-              />
-            </svg>
-          </button>
-          <div v-show="acordeon === 'asistencia'" class="px-5 pb-5">
-            <SettingsAttendance :usuarios="usuarios" />
-          </div>
-        </div>
-        <!-- Catálogos comerciales (admin) -->
-        <div
-          v-if="isFullAdmin"
-          class="rounded-xl border border-zinc-200 dark:border-zinc-700 overflow-hidden"
-        >
-          <button
-            @click="acordeon = acordeon === 'catalogs' ? '' : 'catalogs'"
-            class="flex w-full items-center gap-3 p-5 text-left"
-          >
-            <Icon name="campos" class="h-5 w-5 text-zinc-500" />
-            <span class="flex-1">
-              <span class="block font-semibold">Giros de negocio</span>
-              <span class="block text-xs text-zinc-500"
-                >Agrega giros personalizados para el campo Giro de Empresas</span
-              >
-            </span>
-            <svg
-              class="h-4 w-4 text-zinc-400 transition-transform"
-              :class="acordeon === 'catalogs' ? '' : '-rotate-90'"
-              fill="none"
-              stroke="currentColor"
-              stroke-width="2"
-              viewBox="0 0 24 24"
-            >
-              <path
-                stroke-linecap="round"
-                stroke-linejoin="round"
-                d="M19 9l-7 7-7-7"
-              />
-            </svg>
-          </button>
-          <div v-show="acordeon === 'catalogs'" class="px-5 pb-5">
-            <SettingsCatalogs />
-          </div>
-        </div>
         <!-- Equipos (admin) -->
         <div
           v-if="isFullAdmin"
@@ -253,6 +185,74 @@
                 Sin equipos.
               </li>
             </ul>
+          </div>
+        </div>
+        <!-- Asistencia (admin) -->
+        <div
+          v-if="isFullAdmin"
+          class="rounded-xl border border-zinc-200 dark:border-zinc-700 overflow-hidden"
+        >
+          <button
+            @click="acordeon = acordeon === 'asistencia' ? '' : 'asistencia'"
+            class="flex w-full items-center gap-3 p-5 text-left"
+          >
+            <Icon name="calendario" class="h-5 w-5 text-zinc-500" />
+            <span class="flex-1">
+              <span class="block font-semibold">Asistencia</span>
+              <span class="block text-xs text-zinc-500">Nombres de usuario para checar</span>
+            </span>
+            <svg
+              class="h-4 w-4 text-zinc-400 transition-transform"
+              :class="acordeon === 'asistencia' ? '' : '-rotate-90'"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="2"
+              viewBox="0 0 24 24"
+            >
+              <path
+                stroke-linecap="round"
+                stroke-linejoin="round"
+                d="M19 9l-7 7-7-7"
+              />
+            </svg>
+          </button>
+          <div v-show="acordeon === 'asistencia'" class="px-5 pb-5">
+            <SettingsAttendance :usuarios="usuarios" />
+          </div>
+        </div>
+        <!-- Catálogos comerciales (admin) -->
+        <div
+          v-if="isFullAdmin"
+          class="rounded-xl border border-zinc-200 dark:border-zinc-700 overflow-hidden"
+        >
+          <button
+            @click="acordeon = acordeon === 'catalogs' ? '' : 'catalogs'"
+            class="flex w-full items-center gap-3 p-5 text-left"
+          >
+            <Icon name="campos" class="h-5 w-5 text-zinc-500" />
+            <span class="flex-1">
+              <span class="block font-semibold">Giros de negocio</span>
+              <span class="block text-xs text-zinc-500"
+                >Agrega giros personalizados para el campo Giro de Empresas</span
+              >
+            </span>
+            <svg
+              class="h-4 w-4 text-zinc-400 transition-transform"
+              :class="acordeon === 'catalogs' ? '' : '-rotate-90'"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="2"
+              viewBox="0 0 24 24"
+            >
+              <path
+                stroke-linecap="round"
+                stroke-linejoin="round"
+                d="M19 9l-7 7-7-7"
+              />
+            </svg>
+          </button>
+          <div v-show="acordeon === 'catalogs'" class="px-5 pb-5">
+            <SettingsCatalogs />
           </div>
         </div>
       </div>
