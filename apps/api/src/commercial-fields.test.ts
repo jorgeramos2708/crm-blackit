@@ -1033,3 +1033,105 @@ describe("T007 altas comerciales con validación de servidor", () => {
     expect(created.json().propietarioId).toBe(manager.id);
   });
 });
+
+describe("catálogos comerciales editables (giro)", () => {
+  it("admin agrega giro, se usa en una empresa y eliminarlo conserva el valor", async () => {
+    const tenantId = await createTenant("catalogos");
+    const admin = await createUser(tenantId, "admin", "admin-catalogos");
+    const vendedor = await createUser(tenantId, "ventas", "vendedor-catalogos");
+
+    // GET inicial: base incluye Automotriz y no hay personalizados
+    const before = await app.inject({
+      method: "GET",
+      url: "/api/catalogs/giro",
+      headers: { cookie: cookie(admin) },
+    });
+    expect(before.statusCode, before.body).toBe(200);
+    expect(before.json().values).toContain("Automotriz");
+    expect(before.json().custom).toEqual([]);
+
+    // Agregar giro personalizado (admin) — se hace trim
+    const added = await app.inject({
+      method: "POST",
+      url: "/api/catalogs/giro",
+      headers: { cookie: cookie(admin) },
+      payload: { value: "  Aeroespacial " },
+    });
+    expect(added.statusCode, added.body).toBe(200);
+    expect(added.json().values).toContain("Aeroespacial");
+    const customId = added.json().custom[0].id;
+
+    // Duplicado: idempotente
+    const duplicated = await app.inject({
+      method: "POST",
+      url: "/api/catalogs/giro",
+      headers: { cookie: cookie(admin) },
+      payload: { value: "Aeroespacial" },
+    });
+    expect(duplicated.statusCode, duplicated.body).toBe(200);
+    expect(duplicated.json().custom).toHaveLength(1);
+
+    // Un vendedor no puede administrar el catálogo
+    const forbidden = await app.inject({
+      method: "POST",
+      url: "/api/catalogs/giro",
+      headers: { cookie: cookie(vendedor) },
+      payload: { value: "Textil" },
+    });
+    expect(forbidden.statusCode, forbidden.body).toBe(403);
+
+    // La empresa acepta el giro personalizado
+    const companyId = await createCompany(tenantId, admin.id, "emp-catalogo");
+    const accepted = await app.inject({
+      method: "PUT",
+      url: `/api/companies/${companyId}`,
+      headers: { cookie: cookie(admin) },
+      payload: { giro: "Aeroespacial" },
+    });
+    expect(accepted.statusCode, accepted.body).toBe(200);
+    expect(accepted.json().giro).toBe("Aeroespacial");
+
+    // Un giro que no está en el catálogo se rechaza
+    const rejected = await app.inject({
+      method: "PUT",
+      url: `/api/companies/${companyId}`,
+      headers: { cookie: cookie(admin) },
+      payload: { giro: "Giro Inexistente" },
+    });
+    expect(rejected.statusCode, rejected.body).toBe(400);
+    expect(rejected.json().code).toBe("CATALOG_VALUE_INVALID");
+
+    // Eliminar el giro: la empresa conserva su valor guardado
+    const removed = await app.inject({
+      method: "DELETE",
+      url: `/api/catalogs/giro/${customId}`,
+      headers: { cookie: cookie(admin) },
+    });
+    expect(removed.statusCode, removed.body).toBe(200);
+    expect(removed.json().custom).toEqual([]);
+    const [row] = (
+      await pool.query("SELECT giro FROM companies WHERE id = $1", [companyId])
+    ).rows;
+    expect(row.giro).toBe("Aeroespacial");
+  });
+
+  it("rechaza catálogos no editables y valores vacíos", async () => {
+    const tenantId = await createTenant("catalogos-404");
+    const admin = await createUser(tenantId, "admin", "admin-catalogos-404");
+
+    const missing = await app.inject({
+      method: "GET",
+      url: "/api/catalogs/vertical",
+      headers: { cookie: cookie(admin) },
+    });
+    expect(missing.statusCode, missing.body).toBe(404);
+
+    const empty = await app.inject({
+      method: "POST",
+      url: "/api/catalogs/giro",
+      headers: { cookie: cookie(admin) },
+      payload: { value: "   " },
+    });
+    expect(empty.statusCode, empty.body).toBe(400);
+  });
+});

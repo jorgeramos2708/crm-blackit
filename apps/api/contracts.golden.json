@@ -4,6 +4,7 @@
     "DELETE /api/archivos/:id",
     "DELETE /api/asistencia/devices/:deviceId",
     "DELETE /api/automatizaciones/:id",
+    "DELETE /api/catalogs/:field/:id",
     "DELETE /api/companies/:id",
     "DELETE /api/companies/:id/contacts/:contactoId",
     "DELETE /api/contact-lists/:id",
@@ -47,6 +48,7 @@
     "GET /api/auth/sso/status",
     "GET /api/automatizaciones",
     "GET /api/calendario",
+    "GET /api/catalogs/:field",
     "GET /api/commercial-backfill/conflicts",
     "GET /api/companies",
     "GET /api/companies/:id",
@@ -135,6 +137,7 @@
     "POST /api/auth/login",
     "POST /api/auth/logout",
     "POST /api/automatizaciones",
+    "POST /api/catalogs/:field",
     "POST /api/companies",
     "POST /api/companies/:id/contacts",
     "POST /api/companies/bulk",
@@ -204,7 +207,7 @@
     "PUT /api/users/:id",
     "PUT /api/users/:id/permisos"
   ],
-  "routeCount": 203,
+  "routeCount": 206,
   "schema": {
     "tenants": {
       "exportName": "tenants",
@@ -241,6 +244,48 @@
         "ssoProvider",
         "ssoSubject",
         "ssoAttributes",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "attendance_profiles": {
+      "exportName": "attendanceProfiles",
+      "columns": [
+        "userId",
+        "tenantId",
+        "displayName",
+        "normalizedName",
+        "activo",
+        "updatedAt"
+      ]
+    },
+    "attendance_devices": {
+      "exportName": "attendanceDevices",
+      "columns": [
+        "id",
+        "tenantId",
+        "nombre",
+        "tokenHash",
+        "activo",
+        "lastUsedAt",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "attendance_days": {
+      "exportName": "attendanceDays",
+      "columns": [
+        "id",
+        "tenantId",
+        "userId",
+        "workDate",
+        "employeeNameSnapshot",
+        "entryAt",
+        "entryDeviceId",
+        "entryRequestId",
+        "exitAt",
+        "exitDeviceId",
+        "exitRequestId",
         "createdAt",
         "updatedAt"
       ]
@@ -960,47 +1005,9 @@
         "refreshedAt"
       ]
     },
-    "attendance_profiles": {
-      "exportName": "attendanceProfiles",
-      "columns": [
-        "userId",
-        "tenantId",
-        "displayName",
-        "normalizedName",
-        "activo",
-        "updatedAt"
-      ]
-    },
-    "attendance_devices": {
-      "exportName": "attendanceDevices",
-      "columns": [
-        "id",
-        "tenantId",
-        "nombre",
-        "tokenHash",
-        "activo",
-        "lastUsedAt",
-        "createdAt",
-        "updatedAt"
-      ]
-    },
-    "attendance_days": {
-      "exportName": "attendanceDays",
-      "columns": [
-        "id",
-        "tenantId",
-        "userId",
-        "workDate",
-        "employeeNameSnapshot",
-        "entryAt",
-        "entryDeviceId",
-        "entryRequestId",
-        "exitAt",
-        "exitDeviceId",
-        "exitRequestId",
-        "createdAt",
-        "updatedAt"
-      ]
+    "company_catalog_values": {
+      "exportName": "companyCatalogValues",
+      "columns": ["id", "tenantId", "field", "value", "createdAt"]
     }
   }
 }

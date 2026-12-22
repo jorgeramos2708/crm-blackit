@@ -21,6 +21,7 @@ export const COMMERCIAL_CATALOGS = {
     "Tecnología y Desarrollo",
     "Salud",
     "Turismo",
+    "Automotriz",
   ],
   origen: [
     "Ventas Directo",

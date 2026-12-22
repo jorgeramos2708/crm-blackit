@@ -1575,3 +1575,16 @@ export type MeetingType = typeof meetingTypes.$inferSelect;
 export type MeetingSlot = typeof meetingSlots.$inferSelect;
 export type PushSubscription = typeof pushSubscriptions.$inferSelect;
 export type LeadScoringRule = typeof leadScoringRules.$inferSelect;
+
+export const companyCatalogValues = pgTable("company_catalog_values", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  tenantId: uuid("tenant_id")
+    .notNull()
+    .references(() => tenants.id, { onDelete: "cascade" }),
+  field: varchar("field", { length: 30 }).notNull(),
+  value: varchar("value", { length: 100 }).notNull(),
+  createdAt: timestamp("created_at", { withTimezone: true })
+    .defaultNow()
+    .notNull(),
+});
+export type CompanyCatalogValue = typeof companyCatalogValues.$inferSelect;

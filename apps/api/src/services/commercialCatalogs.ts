@@ -21,6 +21,7 @@ export const COMMERCIAL_CATALOGS = {
     "Tecnología y Desarrollo",
     "Salud",
     "Turismo",
+    "Automotriz",
   ],
   origen: [
     "Ventas Directo",
@@ -41,6 +42,7 @@ export const COMPANY_CATALOG_FIELDS = Object.keys(
 export function findInvalidCompanyCatalogValue(
   input: Record<string, unknown>,
   current?: Record<string, unknown>,
+  extraValues: Readonly<Record<string, readonly string[]>> = {},
 ): { field: CompanyCatalogField; value: string } | null {
   for (const field of COMPANY_CATALOG_FIELDS) {
     if (!(field in input)) continue;
@@ -56,7 +58,11 @@ export function findInvalidCompanyCatalogValue(
     const value = raw.trim();
     const previous = String(current?.[field] ?? "").trim();
     if (current && value === previous) continue;
-    if (!(COMMERCIAL_CATALOGS[field] as readonly string[]).includes(value)) {
+    const extras = extraValues[field] ?? [];
+    if (
+      !(COMMERCIAL_CATALOGS[field] as readonly string[]).includes(value) &&
+      !extras.includes(value)
+    ) {
       return { field, value };
     }
   }

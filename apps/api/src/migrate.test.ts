@@ -179,7 +179,7 @@ describeMigration("historial del bootstrap", () => {
        FROM public.schema_migrations
        ORDER BY version`,
     );
-    expect(history.rows).toHaveLength(11);
+    expect(history.rows).toHaveLength(12);
     expect(history.rows[0]).toMatchObject({
       version: "001",
       name: "bootstrap",
@@ -427,7 +427,7 @@ describeMigration("historial del bootstrap", () => {
     const history = await pool.query(
       "SELECT count(*)::int AS count FROM public.schema_migrations",
     );
-    expect(history.rows[0].count).toBe(11);
+    expect(history.rows[0].count).toBe(12);
   }, 120_000);
 
   it("exige el admin explícito, mapea legado y audita roles desconocidos", async () => {

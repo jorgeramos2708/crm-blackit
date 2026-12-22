@@ -41,6 +41,7 @@ import {
   meetingTypes,
   meetingSlots,
   attendanceProfiles,
+  companyCatalogValues,
 } from "../db/schema.js";
 import { leadScoringRules } from "../db/schema.js";
 import {
@@ -107,6 +108,7 @@ import { MODULOS, getPermisosMap, tienePermiso } from "../services/permisos.js";
 import type { Accion } from "../services/permisos.js";
 import { canCreateRole, isRole } from "../services/roles.js";
 import {
+  COMMERCIAL_CATALOGS,
   findInvalidCompanyCatalogValue,
   normalizeCompanyCatalogValues,
 } from "../services/commercialCatalogs.js";
@@ -485,8 +487,126 @@ interface CreateEmailCampaignBody {
 
 const TEMA_DEFAULT = { fondo: "#f3f6fb", panel: "#e9eef6" };
 
+const CATALOG_FIELDS_EDITABLES = ["giro"] as const;
+
+async function catalogExtraValues(
+  tenantId: string | undefined,
+  field: string,
+): Promise<string[]> {
+  if (!tenantId) return [];
+  const rows = await db
+    .select({ value: companyCatalogValues.value })
+    .from(companyCatalogValues)
+    .where(
+      and(
+        eq(companyCatalogValues.tenantId, tenantId),
+        eq(companyCatalogValues.field, field),
+      ),
+    );
+  return rows.map((row) => row.value);
+}
+
+async function catalogExtrasByField(
+  tenantId: string | undefined,
+): Promise<Record<string, string[]>> {
+  const result: Record<string, string[]> = {};
+  for (const field of CATALOG_FIELDS_EDITABLES) {
+    result[field] = await catalogExtraValues(tenantId, field);
+  }
+  return result;
+}
+
+async function catalogResponse(tenantId: string | undefined, field: string) {
+  const base =
+    (COMMERCIAL_CATALOGS as Record<string, readonly string[]>)[field] || [];
+  const customRows = tenantId
+    ? await db
+        .select({
+          id: companyCatalogValues.id,
+          value: companyCatalogValues.value,
+        })
+        .from(companyCatalogValues)
+        .where(
+          and(
+            eq(companyCatalogValues.tenantId, tenantId),
+            eq(companyCatalogValues.field, field),
+          ),
+        )
+        .orderBy(asc(companyCatalogValues.value))
+    : [];
+  return {
+    field,
+    values: [...base, ...customRows.map((row) => row.value)],
+    custom: customRows,
+  };
+}
+
 export async function registerAuthRoutes(app: FastifyInstance) {
   registerAttendanceRoutes(app);
+
+  // Catálogos comerciales editables (giro). La lista base vive en el código;
+  // los valores personalizados del tenant viven en company_catalog_values.
+  app.get<{ Params: { field: string } }>(
+    "/api/catalogs/:field",
+    { preHandler: authMiddleware },
+    async (req, res) => {
+      const { field } = req.params;
+      if (!(CATALOG_FIELDS_EDITABLES as readonly string[]).includes(field)) {
+        return res.code(404).send({ error: "Catálogo no encontrado" });
+      }
+      return res.send(await catalogResponse((req as any).tenantId, field));
+    },
+  );
+
+  app.post<{ Params: { field: string }; Body: { value?: unknown } }>(
+    "/api/catalogs/:field",
+    { preHandler: [authMiddleware, requireRole("admin")] },
+    async (req, res) => {
+      const { field } = req.params;
+      if (!(CATALOG_FIELDS_EDITABLES as readonly string[]).includes(field)) {
+        return res.code(404).send({ error: "Catálogo no encontrado" });
+      }
+      const value = String(req.body?.value ?? "").trim();
+      if (!value) {
+        return res.code(400).send({ error: "El valor es obligatorio" });
+      }
+      if (value.length > 100) {
+        return res.code(400).send({ error: "Máximo 100 caracteres" });
+      }
+      const tenantId = (req as any).tenantId;
+      if (!tenantId) {
+        return res
+          .code(400)
+          .send({ error: "El usuario no pertenece a un tenant" });
+      }
+      await db
+        .insert(companyCatalogValues)
+        .values({ tenantId, field, value })
+        .onConflictDoNothing();
+      return res.send(await catalogResponse(tenantId, field));
+    },
+  );
+
+  app.delete<{ Params: { field: string; id: string } }>(
+    "/api/catalogs/:field/:id",
+    { preHandler: [authMiddleware, requireRole("admin")] },
+    async (req, res) => {
+      const { field, id } = req.params;
+      if (!(CATALOG_FIELDS_EDITABLES as readonly string[]).includes(field)) {
+        return res.code(404).send({ error: "Catálogo no encontrado" });
+      }
+      const tenantId = (req as any).tenantId;
+      await db
+        .delete(companyCatalogValues)
+        .where(
+          and(
+            eq(companyCatalogValues.id, id),
+            eq(companyCatalogValues.tenantId, tenantId || ""),
+          ),
+        );
+      return res.send(await catalogResponse(tenantId, field));
+    },
+  );
 
   app.get("/health", async () => ({
     status: "ok",
@@ -5636,7 +5756,11 @@ export async function registerAuthRoutes(app: FastifyInstance) {
         return { status: 400, body: { error: "nombre es obligatorio" } };
       }
       rest.nombre = rest.nombre.trim();
-      const invalidCatalog = findInvalidCompanyCatalogValue(rest);
+      const invalidCatalog = findInvalidCompanyCatalogValue(
+        rest,
+        undefined,
+        await catalogExtrasByField((req as any).tenantId),
+      );
       if (invalidCatalog) {
         return {
           status: 400,
@@ -5800,7 +5924,11 @@ export async function registerAuthRoutes(app: FastifyInstance) {
           .where(and(...conditions))
           .limit(1);
         if (!current) return res.code(404).send({ error: "No encontrada" });
-        const invalidCatalog = findInvalidCompanyCatalogValue(body, current);
+        const invalidCatalog = findInvalidCompanyCatalogValue(
+          body,
+          current,
+          await catalogExtrasByField((req as any).tenantId),
+        );
         if (invalidCatalog) {
           return res.code(400).send({
             error: `Valor inválido para ${invalidCatalog.field}`,

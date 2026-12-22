@@ -31,6 +31,7 @@ describe("catálogos comerciales de Empresa", () => {
       "Tecnología y Desarrollo",
       "Salud",
       "Turismo",
+      "Automotriz",
     ]);
     expect(COMMERCIAL_CATALOGS.origen).toEqual([
       "Ventas Directo",
@@ -68,6 +69,19 @@ describe("catálogos comerciales de Empresa", () => {
       field: "vertical",
       value: "Otra",
     });
+    // Valores personalizados del tenant (giro editable)
+    expect(
+      findInvalidCompanyCatalogValue({ giro: "Aeroespacial" }, undefined, {
+        giro: ["Aeroespacial"],
+      }),
+    ).toBeNull();
+    expect(findInvalidCompanyCatalogValue({ giro: "Automotriz" })).toBeNull();
+    // Los extras de giro no validan otros campos
+    expect(
+      findInvalidCompanyCatalogValue({ vertical: "Aeroespacial" }, undefined, {
+        giro: ["Aeroespacial"],
+      }),
+    ).toEqual({ field: "vertical", value: "Aeroespacial" });
     for (const value of [["OT"], { value: "OT" }, 7, true]) {
       expect(findInvalidCompanyCatalogValue({ vertical: value })).toMatchObject(
         { field: "vertical" },

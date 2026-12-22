@@ -536,7 +536,7 @@
             <Select v-model="form.giro" name="giro" class="w-full">
               <option value="">Selecciona una opción</option>
               <option
-                v-for="option in commercialCatalogOptions('giro', form.giro)"
+                v-for="option in giroOptions()"
                 :key="option"
                 :value="option"
               >
@@ -828,6 +828,25 @@ import {
   commercialOwnerLabel,
 } from "../utils/commercialOwnership";
 import { commercialCatalogOptions } from "../utils/commercialCatalogs";
+const catalogGiro = ref(null);
+async function loadCatalogGiro() {
+  try {
+    const response = await axios.get("/api/catalogs/giro");
+    const values = response?.data?.values;
+    catalogGiro.value = Array.isArray(values) ? values : null;
+  } catch {
+    catalogGiro.value = null; // respaldo: catálogo local del bundle
+  }
+}
+function giroOptions() {
+  if (!catalogGiro.value) {
+    return commercialCatalogOptions("giro", form.value.giro);
+  }
+  const options = [...catalogGiro.value];
+  const current = String(form.value.giro || "").trim();
+  if (current && !options.includes(current)) options.push(current);
+  return options;
+}
 import {
   COMPANY_DOCUMENT_ACCEPT,
   formatCompanyDocumentDate,
@@ -1313,6 +1332,11 @@ const desvincular = async (c) => {
 };
 
 onMounted(async () => {
-  await Promise.all([fetchEmpresas(), fetchContactos(), fetchUsuarios()]);
+  await Promise.all([
+    fetchEmpresas(),
+    fetchContactos(),
+    fetchUsuarios(),
+    loadCatalogGiro(),
+  ]);
 });
 </script>
