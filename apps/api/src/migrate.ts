@@ -22,6 +22,7 @@ import { PIPELINE_STAGE_ORDER_SQL } from "./migrations/pipelineStageOrder.js";
 import { PIPELINE_FINAL_STAGE_ORDER_SQL } from "./migrations/pipelineFinalStageOrder.js";
 import { PIPELINE_STAGE_COLORS_SQL } from "./migrations/pipelineStageColors.js";
 import { COMPANY_CATALOGS_SQL } from "./migrations/companyCatalogs.js";
+import { COMPANY_CATALOG_VISIBILITY_SQL } from "./migrations/companyCatalogVisibility.js";
 
 const pool = new pg.Pool({
   connectionString:
@@ -3066,6 +3067,11 @@ const MIGRATIONS: Migration[] = [
     version: "013",
     name: "company_catalogs",
     sql: COMPANY_CATALOGS_SQL,
+  },
+  {
+    version: "014",
+    name: "company_catalog_visibility",
+    sql: COMPANY_CATALOG_VISIBILITY_SQL,
   },
 ];
 const MIGRATION_LOCK_KEY = 1937077377;

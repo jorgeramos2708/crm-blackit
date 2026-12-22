@@ -82,6 +82,17 @@ describe("catálogos comerciales de Empresa", () => {
         giro: ["Aeroespacial"],
       }),
     ).toEqual({ field: "vertical", value: "Aeroespacial" });
+    // Un giro base oculto por el tenant se rechaza
+    expect(
+      findInvalidCompanyCatalogValue(
+        { giro: "Político" },
+        undefined,
+        {},
+        {
+          giro: ["Político"],
+        },
+      ),
+    ).toEqual({ field: "giro", value: "Político" });
     for (const value of [["OT"], { value: "OT" }, 7, true]) {
       expect(findInvalidCompanyCatalogValue({ vertical: value })).toMatchObject(
         { field: "vertical" },

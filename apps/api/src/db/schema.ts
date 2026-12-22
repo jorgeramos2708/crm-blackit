@@ -1583,6 +1583,7 @@ export const companyCatalogValues = pgTable("company_catalog_values", {
     .references(() => tenants.id, { onDelete: "cascade" }),
   field: varchar("field", { length: 30 }).notNull(),
   value: varchar("value", { length: 100 }).notNull(),
+  activo: boolean("activo").notNull().default(true),
   createdAt: timestamp("created_at", { withTimezone: true })
     .defaultNow()
     .notNull(),

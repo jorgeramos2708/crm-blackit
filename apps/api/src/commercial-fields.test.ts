@@ -1035,7 +1035,7 @@ describe("T007 altas comerciales con validación de servidor", () => {
 });
 
 describe("catálogos comerciales editables (giro)", () => {
-  it("admin agrega giro, se usa en una empresa y eliminarlo conserva el valor", async () => {
+  it("admin agrega giro, se usa en una empresa y ocultarlo conserva el valor", async () => {
     const tenantId = await createTenant("catalogos");
     const admin = await createUser(tenantId, "admin", "admin-catalogos");
     const vendedor = await createUser(tenantId, "ventas", "vendedor-catalogos");
@@ -1049,6 +1049,7 @@ describe("catálogos comerciales editables (giro)", () => {
     expect(before.statusCode, before.body).toBe(200);
     expect(before.json().values).toContain("Automotriz");
     expect(before.json().custom).toEqual([]);
+    expect(before.json().hidden).toEqual([]);
 
     // Agregar giro personalizado (admin) — se hace trim
     const added = await app.inject({
@@ -1101,7 +1102,7 @@ describe("catálogos comerciales editables (giro)", () => {
     expect(rejected.statusCode, rejected.body).toBe(400);
     expect(rejected.json().code).toBe("CATALOG_VALUE_INVALID");
 
-    // Eliminar el giro: la empresa conserva su valor guardado
+    // Ocultar el giro (DELETE lógico): la empresa conserva su valor guardado
     const removed = await app.inject({
       method: "DELETE",
       url: `/api/catalogs/giro/${customId}`,
@@ -1109,10 +1110,60 @@ describe("catálogos comerciales editables (giro)", () => {
     });
     expect(removed.statusCode, removed.body).toBe(200);
     expect(removed.json().custom).toEqual([]);
+    expect(removed.json().hidden.map((h: any) => h.value)).toContain(
+      "Aeroespacial",
+    );
     const [row] = (
       await pool.query("SELECT giro FROM companies WHERE id = $1", [companyId])
     ).rows;
     expect(row.giro).toBe("Aeroespacial");
+  });
+
+  it("oculta un giro base, lo excluye de la validación y permite restaurarlo", async () => {
+    const tenantId = await createTenant("catalogo-base");
+    const admin = await createUser(tenantId, "admin", "admin-base");
+
+    // Ocultar un giro base (Político)
+    const hidden = await app.inject({
+      method: "POST",
+      url: "/api/catalogs/giro/ocultar",
+      headers: { cookie: cookie(admin) },
+      payload: { value: "Político" },
+    });
+    expect(hidden.statusCode, hidden.body).toBe(200);
+    expect(hidden.json().values).not.toContain("Político");
+    expect(hidden.json().hidden.map((h: any) => h.value)).toContain("Político");
+
+    // Nuevas empresas no pueden usar el giro oculto
+    const companyId = await createCompany(tenantId, admin.id, "emp-base");
+    const rejected = await app.inject({
+      method: "PUT",
+      url: `/api/companies/${companyId}`,
+      headers: { cookie: cookie(admin) },
+      payload: { giro: "Político" },
+    });
+    expect(rejected.statusCode, rejected.body).toBe(400);
+    expect(rejected.json().code).toBe("CATALOG_VALUE_INVALID");
+
+    // Restaurar el giro base
+    const restored = await app.inject({
+      method: "POST",
+      url: "/api/catalogs/giro",
+      headers: { cookie: cookie(admin) },
+      payload: { value: "Político" },
+    });
+    expect(restored.statusCode, restored.body).toBe(200);
+    expect(restored.json().values).toContain("Político");
+    expect(restored.json().hidden).toEqual([]);
+
+    // Y ya se puede usar de nuevo
+    const accepted = await app.inject({
+      method: "PUT",
+      url: `/api/companies/${companyId}`,
+      headers: { cookie: cookie(admin) },
+      payload: { giro: "Político" },
+    });
+    expect(accepted.statusCode, accepted.body).toBe(200);
   });
 
   it("rechaza catálogos no editables y valores vacíos", async () => {
@@ -1133,5 +1184,13 @@ describe("catálogos comerciales editables (giro)", () => {
       payload: { value: "   " },
     });
     expect(empty.statusCode, empty.body).toBe(400);
+
+    const emptyHide = await app.inject({
+      method: "POST",
+      url: "/api/catalogs/giro/ocultar",
+      headers: { cookie: cookie(admin) },
+      payload: { value: "   " },
+    });
+    expect(emptyHide.statusCode, emptyHide.body).toBe(400);
   });
 });

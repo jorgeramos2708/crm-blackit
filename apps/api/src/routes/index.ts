@@ -489,6 +489,23 @@ const TEMA_DEFAULT = { fondo: "#f3f6fb", panel: "#e9eef6" };
 
 const CATALOG_FIELDS_EDITABLES = ["giro"] as const;
 
+async function catalogRows(tenantId: string, field: string) {
+  return db
+    .select({
+      id: companyCatalogValues.id,
+      value: companyCatalogValues.value,
+      activo: companyCatalogValues.activo,
+    })
+    .from(companyCatalogValues)
+    .where(
+      and(
+        eq(companyCatalogValues.tenantId, tenantId),
+        eq(companyCatalogValues.field, field),
+      ),
+    )
+    .orderBy(asc(companyCatalogValues.value));
+}
+
 async function catalogExtraValues(
   tenantId: string | undefined,
   field: string,
@@ -501,43 +518,65 @@ async function catalogExtraValues(
       and(
         eq(companyCatalogValues.tenantId, tenantId),
         eq(companyCatalogValues.field, field),
+        eq(companyCatalogValues.activo, true),
       ),
     );
   return rows.map((row) => row.value);
 }
 
-async function catalogExtrasByField(
+async function catalogExcludedValues(
   tenantId: string | undefined,
-): Promise<Record<string, string[]>> {
-  const result: Record<string, string[]> = {};
+  field: string,
+): Promise<string[]> {
+  if (!tenantId) return [];
+  const base =
+    (COMMERCIAL_CATALOGS as Record<string, readonly string[]>)[field] || [];
+  const rows = await db
+    .select({ value: companyCatalogValues.value })
+    .from(companyCatalogValues)
+    .where(
+      and(
+        eq(companyCatalogValues.tenantId, tenantId),
+        eq(companyCatalogValues.field, field),
+        eq(companyCatalogValues.activo, false),
+      ),
+    );
+  return rows
+    .map((row) => row.value)
+    .filter((value) => (base as readonly string[]).includes(value));
+}
+
+async function catalogExtrasByField(tenantId: string | undefined): Promise<{
+  extras: Record<string, string[]>;
+  excluded: Record<string, string[]>;
+}> {
+  const extras: Record<string, string[]> = {};
+  const excluded: Record<string, string[]> = {};
   for (const field of CATALOG_FIELDS_EDITABLES) {
-    result[field] = await catalogExtraValues(tenantId, field);
+    extras[field] = await catalogExtraValues(tenantId, field);
+    excluded[field] = await catalogExcludedValues(tenantId, field);
   }
-  return result;
+  return { extras, excluded };
 }
 
 async function catalogResponse(tenantId: string | undefined, field: string) {
   const base =
     (COMMERCIAL_CATALOGS as Record<string, readonly string[]>)[field] || [];
-  const customRows = tenantId
-    ? await db
-        .select({
-          id: companyCatalogValues.id,
-          value: companyCatalogValues.value,
-        })
-        .from(companyCatalogValues)
-        .where(
-          and(
-            eq(companyCatalogValues.tenantId, tenantId),
-            eq(companyCatalogValues.field, field),
-          ),
-        )
-        .orderBy(asc(companyCatalogValues.value))
-    : [];
+  const rows = tenantId ? await catalogRows(tenantId, field) : [];
+  const hidden = rows.filter((row) => !row.activo);
+  const hiddenValues = new Set(hidden.map((row) => row.value));
+  const customActive = rows.filter(
+    (row) => row.activo && !(base as readonly string[]).includes(row.value),
+  );
+  const values = [
+    ...(base as readonly string[]).filter((item) => !hiddenValues.has(item)),
+    ...customActive.map((row) => row.value),
+  ];
   return {
     field,
-    values: [...base, ...customRows.map((row) => row.value)],
-    custom: customRows,
+    values: [...new Set(values)],
+    custom: customActive.map((row) => ({ id: row.id, value: row.value })),
+    hidden: hidden.map((row) => ({ id: row.id, value: row.value })),
   };
 }
 
@@ -579,10 +618,67 @@ export async function registerAuthRoutes(app: FastifyInstance) {
           .code(400)
           .send({ error: "El usuario no pertenece a un tenant" });
       }
+      const base =
+        (COMMERCIAL_CATALOGS as Record<string, readonly string[]>)[field] || [];
+      const [existing] = await db
+        .select({ id: companyCatalogValues.id })
+        .from(companyCatalogValues)
+        .where(
+          and(
+            eq(companyCatalogValues.tenantId, tenantId),
+            eq(companyCatalogValues.field, field),
+            eq(companyCatalogValues.value, value),
+          ),
+        )
+        .limit(1);
+      if (existing) {
+        // Reactiva un giro oculto (base o personalizado)
+        await db
+          .update(companyCatalogValues)
+          .set({ activo: true })
+          .where(eq(companyCatalogValues.id, existing.id));
+      } else if (!(base as readonly string[]).includes(value)) {
+        // Nuevo personalizado (los base ya son activos por defecto)
+        await db.insert(companyCatalogValues).values({
+          tenantId,
+          field,
+          value,
+          activo: true,
+        });
+      }
+      return res.send(await catalogResponse(tenantId, field));
+    },
+  );
+
+  app.post<{ Params: { field: string }; Body: { value?: unknown } }>(
+    "/api/catalogs/:field/ocultar",
+    { preHandler: [authMiddleware, requireRole("admin")] },
+    async (req, res) => {
+      const { field } = req.params;
+      if (!(CATALOG_FIELDS_EDITABLES as readonly string[]).includes(field)) {
+        return res.code(404).send({ error: "Catálogo no encontrado" });
+      }
+      const value = String(req.body?.value ?? "").trim();
+      if (!value) {
+        return res.code(400).send({ error: "El valor es obligatorio" });
+      }
+      const tenantId = (req as any).tenantId;
+      if (!tenantId) {
+        return res
+          .code(400)
+          .send({ error: "El usuario no pertenece a un tenant" });
+      }
       await db
         .insert(companyCatalogValues)
-        .values({ tenantId, field, value })
-        .onConflictDoNothing();
+        .values({ tenantId, field, value, activo: false })
+        .onConflictDoUpdate({
+          target: [
+            companyCatalogValues.tenantId,
+            companyCatalogValues.field,
+            companyCatalogValues.value,
+          ],
+          set: { activo: false },
+        });
       return res.send(await catalogResponse(tenantId, field));
     },
   );
@@ -597,7 +693,8 @@ export async function registerAuthRoutes(app: FastifyInstance) {
       }
       const tenantId = (req as any).tenantId;
       await db
-        .delete(companyCatalogValues)
+        .update(companyCatalogValues)
+        .set({ activo: false })
         .where(
           and(
             eq(companyCatalogValues.id, id),
@@ -5756,10 +5853,12 @@ export async function registerAuthRoutes(app: FastifyInstance) {
         return { status: 400, body: { error: "nombre es obligatorio" } };
       }
       rest.nombre = rest.nombre.trim();
+      const overrides = await catalogExtrasByField((req as any).tenantId);
       const invalidCatalog = findInvalidCompanyCatalogValue(
         rest,
         undefined,
-        await catalogExtrasByField((req as any).tenantId),
+        overrides.extras,
+        overrides.excluded,
       );
       if (invalidCatalog) {
         return {
@@ -5924,10 +6023,12 @@ export async function registerAuthRoutes(app: FastifyInstance) {
           .where(and(...conditions))
           .limit(1);
         if (!current) return res.code(404).send({ error: "No encontrada" });
+        const overrides = await catalogExtrasByField((req as any).tenantId);
         const invalidCatalog = findInvalidCompanyCatalogValue(
           body,
           current,
-          await catalogExtrasByField((req as any).tenantId),
+          overrides.extras,
+          overrides.excluded,
         );
         if (invalidCatalog) {
           return res.code(400).send({

@@ -43,6 +43,7 @@ export function findInvalidCompanyCatalogValue(
   input: Record<string, unknown>,
   current?: Record<string, unknown>,
   extraValues: Readonly<Record<string, readonly string[]>> = {},
+  excludedValues: Readonly<Record<string, readonly string[]>> = {},
 ): { field: CompanyCatalogField; value: string } | null {
   for (const field of COMPANY_CATALOG_FIELDS) {
     if (!(field in input)) continue;
@@ -59,10 +60,11 @@ export function findInvalidCompanyCatalogValue(
     const previous = String(current?.[field] ?? "").trim();
     if (current && value === previous) continue;
     const extras = extraValues[field] ?? [];
-    if (
-      !(COMMERCIAL_CATALOGS[field] as readonly string[]).includes(value) &&
-      !extras.includes(value)
-    ) {
+    const excluded = excludedValues[field] ?? [];
+    const base = (COMMERCIAL_CATALOGS[field] as readonly string[]).filter(
+      (item) => !excluded.includes(item),
+    );
+    if (!base.includes(value) && !extras.includes(value)) {
       return { field, value };
     }
   }

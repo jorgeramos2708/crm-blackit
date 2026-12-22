@@ -138,6 +138,7 @@
     "POST /api/auth/logout",
     "POST /api/automatizaciones",
     "POST /api/catalogs/:field",
+    "POST /api/catalogs/:field/ocultar",
     "POST /api/companies",
     "POST /api/companies/:id/contacts",
     "POST /api/companies/bulk",
@@ -207,7 +208,7 @@
     "PUT /api/users/:id",
     "PUT /api/users/:id/permisos"
   ],
-  "routeCount": 206,
+  "routeCount": 207,
   "schema": {
     "tenants": {
       "exportName": "tenants",
@@ -1007,7 +1008,7 @@
     },
     "company_catalog_values": {
       "exportName": "companyCatalogValues",
-      "columns": ["id", "tenantId", "field", "value", "createdAt"]
+      "columns": ["id", "tenantId", "field", "value", "activo", "createdAt"]
     }
   }
 }

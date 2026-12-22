@@ -7,13 +7,11 @@ vi.mock("axios", () => ({
   default: {
     get: vi.fn(),
     post: vi.fn(),
-    delete: vi.fn(),
   },
 }));
 
 const mockedGet = axios.get as unknown as ReturnType<typeof vi.fn>;
 const mockedPost = axios.post as unknown as ReturnType<typeof vi.fn>;
-const mockedDelete = axios.delete as unknown as ReturnType<typeof vi.fn>;
 
 async function mountCatalogs() {
   const wrapper = mount(SettingsCatalogs);
@@ -26,35 +24,43 @@ describe("SettingsCatalogs (giros de negocio)", () => {
     vi.clearAllMocks();
   });
 
-  it("lista los giros personalizados del tenant", async () => {
+  it("lista los giros activos y los ocultos", async () => {
     mockedGet.mockResolvedValue({
       data: {
         field: "giro",
-        values: ["SOCAP", "Aeroespacial"],
+        values: ["SOCAP", "Automotriz", "Aeroespacial"],
         custom: [{ id: "c1", value: "Aeroespacial" }],
+        hidden: [{ id: "h1", value: "Político" }],
       },
     });
     const wrapper = await mountCatalogs();
+    expect(wrapper.text()).toContain("SOCAP");
+    expect(wrapper.text()).toContain("Automotriz");
     expect(wrapper.text()).toContain("Aeroespacial");
+    expect(wrapper.text()).toContain("Político");
+    expect(wrapper.get('[data-testid="restore-catalog-value"]').exists()).toBe(
+      true,
+    );
   });
 
-  it("muestra vacío cuando no hay personalizados", async () => {
+  it("muestra vacío cuando no hay giros activos", async () => {
     mockedGet.mockResolvedValue({
-      data: { field: "giro", values: ["SOCAP"], custom: [] },
+      data: { field: "giro", values: [], custom: [], hidden: [] },
     });
     const wrapper = await mountCatalogs();
     expect(wrapper.get('[data-testid="catalog-empty"]').exists()).toBe(true);
   });
 
-  it("agrega un giro y refresca la lista", async () => {
+  it("agrega un giro y refresca las listas", async () => {
     mockedGet.mockResolvedValue({
-      data: { field: "giro", values: ["SOCAP"], custom: [] },
+      data: { field: "giro", values: ["SOCAP"], custom: [], hidden: [] },
     });
     mockedPost.mockResolvedValue({
       data: {
         field: "giro",
         values: ["SOCAP", "Aeroespacial"],
         custom: [{ id: "c2", value: "Aeroespacial" }],
+        hidden: [],
       },
     });
     const wrapper = await mountCatalogs();
@@ -69,27 +75,61 @@ describe("SettingsCatalogs (giros de negocio)", () => {
     expect(wrapper.text()).toContain("agregado");
   });
 
-  it("elimina un giro y refresca la lista", async () => {
+  it("oculta un giro (base o personalizado) y refresca", async () => {
     mockedGet.mockResolvedValue({
       data: {
         field: "giro",
-        values: ["SOCAP", "Aeroespacial"],
-        custom: [{ id: "c3", value: "Aeroespacial" }],
+        values: ["SOCAP", "Político"],
+        custom: [],
+        hidden: [],
       },
     });
-    mockedDelete.mockResolvedValue({
-      data: { field: "giro", values: ["SOCAP"], custom: [] },
+    mockedPost.mockResolvedValue({
+      data: {
+        field: "giro",
+        values: ["SOCAP"],
+        custom: [],
+        hidden: [{ id: "h2", value: "Político" }],
+      },
     });
     const wrapper = await mountCatalogs();
-    await wrapper.get('[data-testid="remove-catalog-value"]').trigger("click");
+    await wrapper.get('[data-testid="hide-catalog-value"]').trigger("click");
     await flushPromises();
-    expect(mockedDelete).toHaveBeenCalledWith("/api/catalogs/giro/c3");
-    expect(wrapper.get('[data-testid="catalog-empty"]').exists()).toBe(true);
+    expect(mockedPost).toHaveBeenCalledWith("/api/catalogs/giro/ocultar", {
+      value: "SOCAP",
+    });
+    expect(wrapper.text()).toContain("ocultado");
+  });
+
+  it("restaura un giro oculto", async () => {
+    mockedGet.mockResolvedValue({
+      data: {
+        field: "giro",
+        values: ["SOCAP"],
+        custom: [],
+        hidden: [{ id: "h3", value: "Político" }],
+      },
+    });
+    mockedPost.mockResolvedValue({
+      data: {
+        field: "giro",
+        values: ["SOCAP", "Político"],
+        custom: [],
+        hidden: [],
+      },
+    });
+    const wrapper = await mountCatalogs();
+    await wrapper.get('[data-testid="restore-catalog-value"]').trigger("click");
+    await flushPromises();
+    expect(mockedPost).toHaveBeenCalledWith("/api/catalogs/giro", {
+      value: "Político",
+    });
+    expect(wrapper.text()).toContain("restaurado");
   });
 
   it("no agrega valores vacíos", async () => {
     mockedGet.mockResolvedValue({
-      data: { field: "giro", values: ["SOCAP"], custom: [] },
+      data: { field: "giro", values: ["SOCAP"], custom: [], hidden: [] },
     });
     const wrapper = await mountCatalogs();
     await wrapper.get('[data-testid="new-catalog-value"]').setValue("   ");
