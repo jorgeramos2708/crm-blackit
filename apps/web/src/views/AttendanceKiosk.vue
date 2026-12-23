@@ -57,7 +57,7 @@
               class="attendance-input"
               type="text"
               autocomplete="off"
-              placeholder="Nombre y apellidos"
+              placeholder="Nombre y apellido"
               maxlength="150"
               :disabled="!!loadingAction"
               @input="clearMessages"

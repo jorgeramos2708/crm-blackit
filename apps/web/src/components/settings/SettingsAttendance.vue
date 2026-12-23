@@ -22,7 +22,7 @@
     <section>
       <h4>Nombres para checar</h4>
       <p class="attendance-config-help">
-        El empleado escribirá este nombre completo. Debe ser único dentro de la empresa.
+        El empleado escribirá su primer nombre y su primer apellido. Debe ser único dentro de la empresa.
       </p>
       <div class="attendance-profile-list">
         <div
