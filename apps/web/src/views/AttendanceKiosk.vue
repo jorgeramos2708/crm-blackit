@@ -45,10 +45,10 @@
           <template v-else>
             <h1 id="attendance-title">Registrar asistencia</h1>
             <p class="attendance-help">
-              Escribe tu nombre completo y selecciona una acción.
+              Escribe tu primer nombre y tu primer apellido y selecciona una acción.
             </p>
             <label class="attendance-label" for="employee-name">
-              Nombre completo
+              Primer nombre y primer apellido
             </label>
             <input
               id="employee-name"
