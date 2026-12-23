@@ -25,11 +25,6 @@
           {{ statusError }}
         </div>
         <template v-else-if="status">
-          <div class="attendance-tenant">
-            <span>{{ status.tenant.nombre }}</span>
-            <small v-if="status.authorized">{{ status.device?.nombre }}</small>
-          </div>
-
           <div
             v-if="!status.authorized"
             class="attendance-state attendance-state-warning"
@@ -221,8 +216,6 @@ onUnmounted(() => {
 }
 .attendance-card h1 { @apply mb-2 text-center text-2xl font-bold text-zinc-900 dark:text-zinc-100; }
 .attendance-help { @apply mb-6 text-center text-sm text-zinc-500; }
-.attendance-tenant { @apply mb-6 flex items-center justify-between border-b border-zinc-200 pb-4 text-sm font-semibold dark:border-zinc-700; }
-.attendance-tenant small { @apply font-normal text-zinc-500; }
 .attendance-label { @apply mb-2 block text-sm font-medium text-zinc-700 dark:text-zinc-300; }
 .attendance-input {
   @apply mb-5 w-full rounded-xl border border-zinc-300 bg-white px-4 py-3 text-lg text-zinc-900 outline-none focus:border-[#4d7c0f] dark:border-[#c4ff02] focus:ring-4 focus:ring-[#ecfccb] dark:focus:ring-[#1a1a1a] dark:border-zinc-600 dark:bg-[#111111] dark:text-zinc-100;
