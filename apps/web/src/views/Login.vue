@@ -11,6 +11,9 @@
       <div class="login-overlay" />
     </div>
 
+    <!-- Nieve decorativa (no bloquea interacción) -->
+    <Snowfall />
+
     <!-- Foreground Content -->
     <div class="login-foreground">
       <div class="login-main">
@@ -195,6 +198,7 @@ import {
 import { toast } from "../utils/toast";
 import { Eye, EyeOff, AlertCircle } from "@lucide/vue";
 import BrandLogo from "../components/BrandLogo.vue";
+import Snowfall from "../components/Snowfall.vue";
 
 const router = useRouter();
 const route = useRoute();
